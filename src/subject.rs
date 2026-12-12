@@ -227,7 +227,7 @@ pub(crate) fn has_extension(name: &str, ext: &str) -> bool {
     file_extension(name).is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
 }
 
-/// Returns `true` if name has a recognized RAR-related extension (case-insensitive).
+/// Returns `true` if `name` has a recognized RAR-related extension (case-insensitive).
 ///
 /// This is a reimplementation of the `RAR_RE` used in SABnzbd:
 /// https://github.com/sabnzbd/sabnzbd/blob/5b3a8fcd3f8586c00c8d38b45f3d4d65d5bd122a/sabnzbd/filesystem.py#L479
@@ -240,32 +240,19 @@ pub(crate) fn has_extension(name: &str, ext: &str) -> bool {
 ///  - .t00, .t01, .t02, ...
 ///  - .u00, .u01, .u02, ...
 ///  - .v00, .v01, .v02, ...
-///
-/// Because all of these extensions are 4 ASCII characters long, we can
-/// work on the byte level for minor performance gains.
 pub(crate) fn is_rar(name: &str) -> bool {
-    let name = name.as_bytes();
-
-    const SUFFIX_LEN: usize = 4;
-
-    // Reject bare dotfiles (".rar") and path-prefixed dotfiles ("dir/.rar", "dir\.rar").
-    if name.len() <= SUFFIX_LEN || matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\') {
+    let Some(ext) = file_extension(name) else {
         return false;
-    }
+    };
 
-    // Get the last 4 bytes of the filename
-    let suffix = &name[name.len() - SUFFIX_LEN..];
-
-    // Fast path for ".rar"
-    if suffix.eq_ignore_ascii_case(b".rar") {
+    if ext.eq_ignore_ascii_case("rar") {
         return true;
     }
 
-    // Match multi-part RAR volume extensions (".xNN")
+    // Match multi-part RAR volume extensions ("xNN")
     matches!(
-        suffix,
+        ext.as_bytes(),
         [
-            b'.',                                                                // dot
             b'r' | b'R' | b's' | b'S' | b't' | b'T' | b'u' | b'U' | b'v' | b'V', // r, s, t, u, v (case-insensitive)
             b'0'..=b'9',                                                         // digit
             b'0'..=b'9'                                                          // digit
@@ -273,15 +260,9 @@ pub(crate) fn is_rar(name: &str) -> bool {
     )
 }
 
-/// Returns `true` if name ends with a `.par2` extension (case-insensitive).
+/// Returns `true` if `name` has a `.par2` extension (case-insensitive).
 pub(crate) fn is_par2(name: &str) -> bool {
-    let name = name.as_bytes();
-    const SUFFIX_LEN: usize = 5;
-
-    // Reject bare dotfiles (".par2") and path-prefixed dotfiles ("dir/.par2", "dir\.par2").
-    name.len() > SUFFIX_LEN
-        && !matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\')
-        && name[name.len() - SUFFIX_LEN..].eq_ignore_ascii_case(b".par2")
+    file_extension(name).is_some_and(|ext| ext.eq_ignore_ascii_case("par2"))
 }
 
 /// Return `true` if the file stem appears to be obfuscated, `false` otherwise.
