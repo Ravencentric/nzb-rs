@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -8,6 +7,14 @@ use regex::Regex;
 /// Returns `None` if the delimiter is not present.
 fn split_once_trimmed<'a>(s: &'a str, delimiter: &str) -> Option<(&'a str, &'a str)> {
     let (left, right) = s.split_once(delimiter)?;
+    Some((left.trim(), right.trim()))
+}
+
+/// Splits a string once on the last occurrence of `delimiter`, trimming whitespace from both results.
+///
+/// Returns `None` if the delimiter is not present.
+fn rsplit_once_trimmed<'a>(s: &'a str, delimiter: &str) -> Option<(&'a str, &'a str)> {
+    let (left, right) = s.rsplit_once(delimiter)?;
     Some((left.trim(), right.trim()))
 }
 
@@ -137,15 +144,13 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
     // - trailing digits: "1720916370"
     if let Some((part, rest)) = split_once_trimmed(subject, "-")
         && is_counter(part)
-        && let Some((filename, rest)) = split_once_trimmed(rest, "yEnc")
+        && let Some((filename, rest)) = rsplit_once_trimmed(rest, "yEnc")
         && let Some((chunk, digits)) = split_once_trimmed(rest, " ")
         && is_counter(chunk)
         && is_number(digits)
+        && !filename.is_empty()
     {
-        let trimmed = filename.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed);
-        }
+        return Some(filename);
     }
 
     // ---------------------------------------------------------------------
@@ -162,29 +167,26 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
         Regex::new(r"\b([\w\-+()' .,]+(?:\[[\w\-/+()' .,]*][\w\-+()' .,]*)*\.[A-Za-z0-9]{2,4})\b").unwrap()
     });
 
-    for matched in SABNZBD_SUBJECT_BASIC_FILENAME.find_iter(subject) {
-        let trimmed = matched.as_str().trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed);
-        }
-    }
-
-    None
+    SABNZBD_SUBJECT_BASIC_FILENAME
+        .find(subject)
+        .map(|matched| matched.as_str().trim())
+        .filter(|s| !s.is_empty())
 }
 
-/// Returns the file extension, if any.
+/// Splits a filename into `(stem, extension)` if it has a valid extension.
 ///
-/// This is a small wrapper around [`Path::extension`] that *attempts* to filter
-/// out common false positives found in P2P and obfuscated file or folder names
-/// (where dots are often used without indicating an actual extension).
-///
-/// The returned extension does not include the leading dot.
-pub(crate) fn file_extension(name: &str) -> Option<&str> {
-    let ext = Path::new(name).extension()?.to_str()?;
+/// Operates purely on `&str` (independent of OS path separator rules) and filters
+/// out common false positives found in P2P and obfuscated file or folder names.
+fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
+    let (stem, ext) = name.rsplit_once('.')?;
+
+    if stem.is_empty() || stem.ends_with(['/', '\\']) {
+        return None;
+    }
 
     const COMMON_EXTENSION_MAX_LEN: usize = 8;
 
-    if ext.len() > COMMON_EXTENSION_MAX_LEN {
+    if ext.is_empty() || ext.len() > COMMON_EXTENSION_MAX_LEN {
         return None;
     }
 
@@ -192,20 +194,25 @@ pub(crate) fn file_extension(name: &str) -> Option<&str> {
         return None;
     }
 
-    Some(ext)
+    Some((stem, ext))
+}
+
+/// Returns the file extension, if any.
+///
+/// Attempts to filter out common false positives found in P2P and obfuscated
+/// file or folder names (where dots are often used without indicating an actual
+/// extension).
+///
+/// The returned extension does not include the leading dot.
+pub(crate) fn file_extension(name: &str) -> Option<&str> {
+    split_stem_extension(name).map(|(_, ext)| ext)
 }
 
 /// Returns the file stem (the name without its extension).
 ///
 /// If no extension is detected, the entire `name` is returned as the stem.
 pub(crate) fn file_stem(name: &str) -> &str {
-    file_extension(name).map_or(name, |ext| {
-        // SAFETY:
-        // [`file_extension`] relies on [`Path::extension`], which guarantees `ext`
-        // comes after a final `.` that is not the first character. Therefore,
-        // slicing off `.<ext>` always produces a valid subslice.
-        &name[..name.len() - ext.len() - 1]
-    })
+    split_stem_extension(name).map_or(name, |(stem, _)| stem)
 }
 
 /// Returns `true` if name has a recognized RAR-related extension (case-insensitive).
@@ -229,7 +236,7 @@ pub(crate) fn is_rar(name: &str) -> bool {
 
     const SUFFIX_LEN: usize = 4;
 
-    if name.len() < SUFFIX_LEN {
+    if name.len() <= SUFFIX_LEN || matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\') {
         return false;
     }
 
@@ -239,7 +246,7 @@ pub(crate) fn is_rar(name: &str) -> bool {
     // Fast path for ".rar"
     if suffix.eq_ignore_ascii_case(b".rar") {
         return true;
-    };
+    }
 
     // Match multi-part RAR volume extensions (".xNN")
     matches!(
@@ -256,7 +263,11 @@ pub(crate) fn is_rar(name: &str) -> bool {
 /// Returns `true` if name ends with a `.par2` extension (case-insensitive).
 pub(crate) fn is_par2(name: &str) -> bool {
     let name = name.as_bytes();
-    name.len() >= 5 && name[name.len() - 5..].eq_ignore_ascii_case(b".par2")
+    const SUFFIX_LEN: usize = 5;
+
+    name.len() > SUFFIX_LEN
+        && !matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\')
+        && name[name.len() - SUFFIX_LEN..].eq_ignore_ascii_case(b".par2")
 }
 
 /// Return `true` if the file stem appears to be obfuscated, `false` otherwise.
@@ -300,22 +311,19 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
     // Then, patterns that are not obfuscated but typical, clear names:
 
     // these are signals for the obfuscation versus non-obfuscation
-    let mut decimals: u32 = 0;
-    let mut upperchars: u32 = 0;
-    let mut lowerchars: u32 = 0;
-    let mut spacesdots: u32 = 0;
+    let mut decimals: usize = 0;
+    let mut upperchars: usize = 0;
+    let mut lowerchars: usize = 0;
+    let mut spacesdots: usize = 0;
 
-    for char in filestem.chars() {
-        if char.is_ascii_digit() {
+    for ch in filestem.chars() {
+        if ch.is_ascii_digit() {
             decimals += 1;
-        }
-        if char.is_uppercase() {
+        } else if ch.is_uppercase() {
             upperchars += 1;
-        }
-        if char.is_lowercase() {
+        } else if ch.is_lowercase() {
             lowerchars += 1;
-        }
-        if char == ' ' || char == '.' || char == '_' {
+        } else if ch == ' ' || ch == '.' || ch == '_' {
             spacesdots += 1;
         }
     }
@@ -371,6 +379,8 @@ pub(crate) fn file_number(subject: &str) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use rand::seq::SliceRandom;
     use rstest::rstest;
 
@@ -594,6 +604,54 @@ mod tests {
             extension: Some("bdmv"),
         }
     )]
+    #[case(
+        "[01/10] - My yEnc Test.mkv yEnc (1/100) 123456",
+        NameParts {
+            filename: Some("My yEnc Test.mkv"),
+            stem: Some("My yEnc Test"),
+            extension: Some("mkv"),
+        }
+    )]
+    #[case(
+        r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some("foo.mkv/"),
+            stem: Some("foo.mkv/"),
+            extension: None,
+        }
+    )]
+    #[case(
+        r#"[1/1] - "foo.mkv/." yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some("foo.mkv/."),
+            stem: Some("foo.mkv/."),
+            extension: None,
+        }
+    )]
+    #[case(
+        r#"[1/1] - "foo.mkv\" yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some(r#"foo.mkv\"#),
+            stem: Some(r#"foo.mkv\"#),
+            extension: None,
+        }
+    )]
+    #[case(
+        r#"[1/1] - ".hidden" yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some(".hidden"),
+            stem: Some(".hidden"),
+            extension: None,
+        }
+    )]
+    #[case(
+        r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some("dir/.hidden"),
+            stem: Some("dir/.hidden"),
+            extension: None,
+        }
+    )]
     fn test_name_stem_extension_extraction(#[case] subject: &str, #[case] expected: NameParts) {
         let filename = file_name(subject);
         let stem = filename.map(file_stem);
@@ -666,6 +724,9 @@ mod tests {
     #[case("a.s12", true)]
     #[case("a.zip", false)]
     #[case("a.r0", false)]
+    #[case(".rar", false)]
+    #[case(".r00", false)]
+    #[case("dir/.rar", false)]
     #[case("", false)]
     fn test_is_rar(#[case] name: &str, #[case] expected: bool) {
         assert_eq!(is_rar(name), expected);
@@ -676,6 +737,8 @@ mod tests {
     #[case("A.PAR2", true)]
     #[case("a.par", false)]
     #[case("par2", false)]
+    #[case(".par2", false)]
+    #[case("dir/.par2", false)]
     fn test_is_par2(#[case] name: &str, #[case] expected: bool) {
         assert_eq!(is_par2(name), expected);
     }
