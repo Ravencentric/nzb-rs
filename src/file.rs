@@ -96,10 +96,8 @@ impl File {
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        let ext = ext.as_ref().trim();
-        let ext = ext.strip_prefix('.').unwrap_or(ext);
-        self.extension()
-            .is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
+        self.name()
+            .is_some_and(|name| subject::has_extension(name, ext.as_ref()))
     }
 
     /// Return [`true`] if the file is a `.par2` file, [`false`] otherwise.
@@ -118,32 +116,5 @@ impl File {
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::DateTime;
-    use rstest::rstest;
-
-    use super::*;
-
-    #[rstest]
-    #[case("mkv", true)]
-    #[case(".MKv", true)]
-    #[case(" .mkv ", true)]
-    #[case("  .MKV\t", true)]
-    #[case(". mkv", false)]
-    #[case("..mkv", false)]
-    #[case("", false)]
-    fn test_has_extension_normalization(#[case] ext: &str, #[case] expected: bool) {
-        let file = File::new(
-            "poster",
-            DateTime::from_timestamp(0, 0).unwrap(),
-            r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#,
-            ["alt.binaries.test"],
-            [Segment::new(100, 1, "msg@example")],
-        );
-        assert_eq!(file.has_extension(ext), expected);
     }
 }

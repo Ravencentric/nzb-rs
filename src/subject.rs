@@ -215,6 +215,16 @@ pub(crate) fn file_stem(name: &str) -> &str {
     split_stem_extension(name).map_or(name, |(stem, _)| stem)
 }
 
+/// Returns `true` if `name` has the specified extension (case-insensitive).
+///
+/// Normalizes `ext` by trimming surrounding whitespace and removing a single
+/// leading dot if present.
+pub(crate) fn has_extension(name: &str, ext: &str) -> bool {
+    let ext = ext.trim();
+    let ext = ext.strip_prefix('.').unwrap_or(ext);
+    file_extension(name).is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
+}
+
 /// Returns `true` if name has a recognized RAR-related extension (case-insensitive).
 ///
 /// This is a reimplementation of the `RAR_RE` used in SABnzbd:
@@ -716,6 +726,19 @@ mod tests {
     fn test_sabnzbd_is_obfuscated_false(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(!is_obfuscated(filestem));
+    }
+
+    #[rstest]
+    #[case("movie.mkv", "mkv", true)]
+    #[case("movie.mkv", ".MKv", true)]
+    #[case("movie.mkv", " .mkv ", true)]
+    #[case("movie.mkv", "  .MKV\t", true)]
+    #[case("movie.mkv", ". mkv", false)]
+    #[case("movie.mkv", "..mkv", false)]
+    #[case("movie.mkv", "", false)]
+    #[case(".hidden", "hidden", false)]
+    fn test_has_extension(#[case] name: &str, #[case] ext: &str, #[case] expected: bool) {
+        assert_eq!(has_extension(name, ext), expected);
     }
 
     #[rstest]
