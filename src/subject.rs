@@ -175,8 +175,9 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
 
 /// Splits a filename into `(stem, extension)` if it has a valid extension.
 ///
-/// Operates purely on `&str` (independent of OS path separator rules) and filters
-/// out common false positives found in P2P and obfuscated file or folder names.
+/// Attempts to filter out common false positives found in P2P and obfuscated
+/// file or folder names (where dots are often used without indicating an actual
+/// extension).
 fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
     let (stem, ext) = name.rsplit_once('.')?;
 
@@ -215,10 +216,10 @@ pub(crate) fn file_stem(name: &str) -> &str {
     split_stem_extension(name).map_or(name, |(stem, _)| stem)
 }
 
-/// Returns `true` if `name` has the specified extension (case-insensitive).
+/// Returns `true` if `name` has the specified extension, `false` otherwise.
 ///
-/// Normalizes `ext` by trimming surrounding whitespace and removing a single
-/// leading dot if present.
+/// Ensures consistent extension comparison by normalizing the extension
+/// (removing any leading dot) and handling case-folding.
 pub(crate) fn has_extension(name: &str, ext: &str) -> bool {
     let ext = ext.trim();
     let ext = ext.strip_prefix('.').unwrap_or(ext);
