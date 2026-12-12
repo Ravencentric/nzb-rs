@@ -181,6 +181,7 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
 fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
     let (stem, ext) = name.rsplit_once('.')?;
 
+    // Reject dotfiles (e.g. ".hidden") and path-prefixed dotfiles (e.g. "dir/.hidden", "dir\.hidden").
     if stem.is_empty() || stem.ends_with(['/', '\\']) {
         return None;
     }
@@ -247,6 +248,7 @@ pub(crate) fn is_rar(name: &str) -> bool {
 
     const SUFFIX_LEN: usize = 4;
 
+    // Reject bare dotfiles (".rar") and path-prefixed dotfiles ("dir/.rar", "dir\.rar").
     if name.len() <= SUFFIX_LEN || matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\') {
         return false;
     }
@@ -276,6 +278,7 @@ pub(crate) fn is_par2(name: &str) -> bool {
     let name = name.as_bytes();
     const SUFFIX_LEN: usize = 5;
 
+    // Reject bare dotfiles (".par2") and path-prefixed dotfiles ("dir/.par2", "dir\.par2").
     name.len() > SUFFIX_LEN
         && !matches!(name[name.len() - SUFFIX_LEN - 1], b'/' | b'\\')
         && name[name.len() - SUFFIX_LEN..].eq_ignore_ascii_case(b".par2")
