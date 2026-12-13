@@ -1,7 +1,7 @@
 use jiff::Timestamp;
 use roxmltree::Document;
 
-use crate::errors::{FileAttributeKind, ParseNzbError};
+use crate::errors::{FileAttributeKind, NzbParseError};
 use crate::subject;
 use crate::{File, Segment};
 
@@ -14,23 +14,33 @@ use crate::{File, Segment};
 ///
 /// Segments missing required attributes (`bytes`, `number`) or message IDs
 /// are skipped rather than causing a hard error.
-pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, ParseNzbError> {
+pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
     let mut files = Vec::new();
 
-    for node in nzb.root_element().children().filter(|n| n.has_tag_name("file")) {
-        let poster = node
-            .attribute("poster")
-            .ok_or(ParseNzbError::FileAttribute(FileAttributeKind::Poster))?;
+    for (index, node) in nzb
+        .root_element()
+        .children()
+        .filter(|n| n.has_tag_name("file"))
+        .enumerate()
+    {
+        let poster = node.attribute("poster").ok_or(NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Poster,
+            index,
+        })?;
 
         let posted_at = node
             .attribute("date") // Unix timestamp in seconds
             .and_then(|d| d.parse::<i64>().ok())
             .and_then(|d| Timestamp::from_second(d).ok())
-            .ok_or(ParseNzbError::FileAttribute(FileAttributeKind::Date))?;
+            .ok_or(NzbParseError::InvalidFileAttribute {
+                kind: FileAttributeKind::Date,
+                index,
+            })?;
 
-        let subject = node
-            .attribute("subject")
-            .ok_or(ParseNzbError::FileAttribute(FileAttributeKind::Subject))?;
+        let subject = node.attribute("subject").ok_or(NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Subject,
+            index,
+        })?;
 
         let mut groups = Vec::new();
         let mut segments = Vec::new();
@@ -72,12 +82,12 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, ParseNzbError> {
 
         // A file must belong to at least one group.
         if groups.is_empty() {
-            return Err(ParseNzbError::GroupsElement);
+            return Err(NzbParseError::MissingGroups { index });
         }
 
         // A file must contain at least one valid segment.
         if segments.is_empty() {
-            return Err(ParseNzbError::SegmentsElement);
+            return Err(NzbParseError::MissingSegments { index });
         }
 
         // Sort for consistency
@@ -90,12 +100,12 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, ParseNzbError> {
 
     // The NZB must contain at least one <file>.
     if files.is_empty() {
-        return Err(ParseNzbError::FileElement);
+        return Err(NzbParseError::MissingFiles);
     }
 
     // Reject NZBs that contain only PAR2 repair files.
     if files.iter().all(File::is_par2) {
-        return Err(ParseNzbError::OnlyPar2Files);
+        return Err(NzbParseError::OnlyPar2Files);
     }
 
     files.sort_by(|a, b| {
@@ -112,7 +122,7 @@ mod tests {
     use super::*;
     use crate::xml;
 
-    fn parse(input: &str) -> Result<Vec<File>, ParseNzbError> {
+    fn parse(input: &str) -> Result<Vec<File>, NzbParseError> {
         let doc = xml::parse_document(input)?;
         parse_files(&doc)
     }
@@ -159,7 +169,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert_eq!(err, ParseNzbError::GroupsElement);
+        assert_eq!(err, NzbParseError::MissingGroups { index: 0 });
     }
 
     #[test]
@@ -213,6 +223,6 @@ mod tests {
         )
         .unwrap_err();
 
-        assert_eq!(err, ParseNzbError::SegmentsElement);
+        assert_eq!(err, NzbParseError::MissingSegments { index: 0 });
     }
 }

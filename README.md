@@ -24,9 +24,9 @@ Features:
 ## Example
 
 ```rust
-use nzb_rs::{Nzb, ParseNzbError};
+use nzb_rs::{Nzb, NzbParseError};
 
-fn main() -> Result<(), ParseNzbError> {
+fn main() -> Result<(), NzbParseError> {
     let xml = r#"
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">

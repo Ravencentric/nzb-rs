@@ -8,7 +8,7 @@ use std::str::FromStr;
 #[cfg(feature = "gzip")]
 use flate2::read::MultiGzDecoder;
 
-use crate::errors::{NzbFromBytesError, NzbFromFileError, ParseNzbError};
+use crate::errors::{NzbFromBytesError, NzbFromFileError, NzbParseError};
 use crate::file::File;
 use crate::meta::Meta;
 use crate::parser::parse_files;
@@ -41,10 +41,13 @@ pub struct Nzb {
 }
 
 impl FromStr for Nzb {
-    type Err = ParseNzbError;
+    type Err = NzbParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let nzb = xml::parse_document(s)?;
+        if !nzb.root_element().has_tag_name("nzb") {
+            return Err(NzbParseError::InvalidRootElement);
+        }
         let meta = Meta::parse(&nzb);
         let files = parse_files(&nzb)?;
         Ok(Self { meta, files })
@@ -56,16 +59,16 @@ impl Nzb {
     ///
     /// # Errors
     ///
-    /// This function returns a [`ParseNzbError`] in the following cases:
+    /// This function returns an [`NzbParseError`] in the following cases:
     /// - If the XML is malformed and cannot be parsed.
     /// - If the NZB structure is invalid or missing required components.
     ///
     /// # Example
     ///
     /// ```rust
-    /// use nzb_rs::{Nzb, ParseNzbError};
+    /// use nzb_rs::{Nzb, NzbParseError};
     ///
-    /// fn main() -> Result<(), ParseNzbError> {
+    /// fn main() -> Result<(), NzbParseError> {
     ///     let xml = r#"
     ///         <?xml version="1.0" encoding="UTF-8"?>
     ///         <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
@@ -88,7 +91,7 @@ impl Nzb {
     ///     Ok(())
     /// }
     /// ```
-    pub fn parse(nzb: impl AsRef<str>) -> Result<Self, ParseNzbError> {
+    pub fn parse(nzb: impl AsRef<str>) -> Result<Self, NzbParseError> {
         nzb.as_ref().parse()
     }
 
