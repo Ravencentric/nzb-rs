@@ -16,8 +16,9 @@ nzb-rs
 cargo add nzb-rs
 ```
 
-Optional features:
+Features:
 
+- `gzip` *(enabled by default)*: Enables transparent decompression of gzip-compressed NZB inputs in `Nzb::from_bytes` and `Nzb::from_file`.
 - `serde`: Enables serialization and deserialization via [serde](https://crates.io/crates/serde).
 
 ## Example

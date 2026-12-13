@@ -1,4 +1,8 @@
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    str::Utf8Error,
+};
 
 use thiserror::Error;
 
@@ -73,53 +77,130 @@ impl From<roxmltree::Error> for ParseNzbError {
     }
 }
 
+/// Represents errors that can occur when parsing an NZB from raw bytes.
 #[derive(Error, Debug)]
-/// Represents errors that can occur when attempting to parse an NZB file from a file path.
-pub enum ParseNzbFileError {
-    /// Input/Output error encountered while trying to read the NZB file.
-    #[error("I/O error while reading file '{file}': {source}")]
+pub enum NzbFromBytesError {
+    /// Indicates that the input bytes are not valid UTF-8.
+    #[error("The NZB input is not valid UTF-8 and could not be decoded: {0}")]
+    Utf8(#[from] Utf8Error),
+
+    /// Indicates that Gzip decompression of the input failed.
+    #[error("The Gzip-compressed NZB input could not be decompressed: {0}")]
+    Gzip(#[source] io::Error),
+
+    /// Indicates that the input is Gzip-compressed, but the `gzip` feature is disabled.
+    #[error(
+        "The NZB input is Gzip-compressed, but the `gzip` feature is not enabled. \
+        Enable the `gzip` feature to parse compressed NZBs."
+    )]
+    GzipUnsupported,
+
+    /// Indicates that the Gzip-decompressed input exceeded the maximum allowed size.
+    #[error("The decompressed NZB input exceeds the maximum allowed size of {limit} bytes.")]
+    DecompressedSizeLimit {
+        /// The maximum allowed decompressed size in bytes.
+        limit: usize,
+    },
+
+    /// Indicates that the NZB document could not be parsed.
+    #[error("The NZB document could not be parsed: {0}")]
+    Parse(#[from] ParseNzbError),
+}
+
+/// Represents errors that can occur when loading and parsing an NZB from a file path.
+#[derive(Error, Debug)]
+pub enum NzbFromFileError {
+    /// Indicates an I/O error while reading the NZB file.
+    #[error("The NZB file '{}' could not be read: {source}", path.display())]
     Io {
-        /// The underlying I/O error that occurred.
+        /// The path to the file that was being accessed.
+        path: PathBuf,
+        /// The underlying I/O error.
+        #[source]
         source: io::Error,
-        /// The path to the file that was being accessed when the error occurred.
-        file: PathBuf,
     },
 
-    /// Error during Gzip decompression of the NZB file.
-    #[error("Gzip decompression error for file '{file}': {source}")]
+    /// Indicates that the file contents are not valid UTF-8.
+    #[error(
+        "The NZB file '{}' is not valid UTF-8 and could not be decoded: {source}",
+        path.display()
+    )]
+    Utf8 {
+        /// The path to the file.
+        path: PathBuf,
+        /// The underlying UTF-8 validation error.
+        #[source]
+        source: Utf8Error,
+    },
+
+    /// Indicates that Gzip decompression of the file failed.
+    #[error(
+        "The Gzip-compressed NZB file '{}' could not be decompressed: {source}",
+        path.display()
+    )]
     Gzip {
-        /// The underlying I/O error reported by the Gzip decompression process.
+        /// The path to the file.
+        path: PathBuf,
+        /// The underlying I/O error reported during Gzip decompression.
+        #[source]
         source: io::Error,
-        /// The path to the file that was being decompressed when the error occurred.
-        file: PathBuf,
     },
 
-    ///  Error encountered during the core NZB parsing logic.
-    #[error("NZB parsing error: {source}")]
+    /// Indicates that the file is Gzip-compressed, but the `gzip` feature is disabled.
+    #[error(
+        "The NZB file '{}' is Gzip-compressed, but the `gzip` feature is not enabled. \
+        Enable the `gzip` feature to parse compressed NZBs.",
+        path.display()
+    )]
+    GzipUnsupported {
+        /// The path to the file.
+        path: PathBuf,
+    },
+
+    /// Indicates that the Gzip-decompressed file contents exceeded the maximum allowed size.
+    #[error(
+        "The decompressed NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
+        path.display()
+    )]
+    DecompressedSizeLimit {
+        /// The path to the file.
+        path: PathBuf,
+        /// The maximum allowed decompressed size in bytes.
+        limit: usize,
+    },
+
+    /// Indicates that the NZB file could not be parsed.
+    #[error("The NZB file '{}' could not be parsed: {source}", path.display())]
     Parse {
-        /// The specific NZB parsing error.
+        /// The path to the file.
+        path: PathBuf,
+        /// The underlying NZB parsing error.
+        #[source]
         source: ParseNzbError,
     },
 }
 
-impl ParseNzbFileError {
-    pub(crate) fn from_io_err(source: io::Error, file: impl Into<PathBuf>) -> Self {
-        ParseNzbFileError::Io {
-            source,
-            file: file.into(),
+impl NzbFromFileError {
+    /// Returns the path of the file associated with this error.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Io { path, .. }
+            | Self::Utf8 { path, .. }
+            | Self::Gzip { path, .. }
+            | Self::GzipUnsupported { path }
+            | Self::DecompressedSizeLimit { path, .. }
+            | Self::Parse { path, .. } => path,
         }
     }
 
-    pub(crate) fn from_gzip_err(source: io::Error, file: impl Into<PathBuf>) -> Self {
-        ParseNzbFileError::Gzip {
-            source,
-            file: file.into(),
+    pub(crate) fn from_bytes_error(err: NzbFromBytesError, path: PathBuf) -> Self {
+        match err {
+            NzbFromBytesError::Utf8(source) => Self::Utf8 { path, source },
+            NzbFromBytesError::Gzip(source) => Self::Gzip { path, source },
+            NzbFromBytesError::GzipUnsupported => Self::GzipUnsupported { path },
+            NzbFromBytesError::DecompressedSizeLimit { limit } => Self::DecompressedSizeLimit { path, limit },
+            NzbFromBytesError::Parse(source) => Self::Parse { path, source },
         }
-    }
-}
-
-impl From<ParseNzbError> for ParseNzbFileError {
-    fn from(source: ParseNzbError) -> Self {
-        ParseNzbFileError::Parse { source }
     }
 }

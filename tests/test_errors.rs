@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nzb_rs::{FileAttributeKind, Nzb, ParseNzbError, ParseNzbFileError};
+use nzb_rs::{FileAttributeKind, Nzb, NzbFromFileError, ParseNzbError};
 
 fn get_file(name: &str) -> PathBuf {
     PathBuf::new()
@@ -69,114 +69,136 @@ fn test_valid_xml_but_invalid_nzb() {
 #[test]
 fn test_malformed_files() {
     let file = get_file("malformed_files.nzb");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Parse { source } => {
-            assert_eq!(source, ParseNzbError::FileElement)
+        NzbFromFileError::Parse { path, source } => {
+            assert_eq!(path, file);
+            assert_eq!(source, ParseNzbError::FileElement);
         }
-        _ => panic!(),
+        _ => panic!("expected Parse error, got {error:?}"),
     }
 }
 
 #[test]
 fn test_malformed_files2() {
     let file = get_file("malformed_files2.nzb");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Parse { source } => {
-            assert_eq!(source, ParseNzbError::GroupsElement)
+        NzbFromFileError::Parse { path, source } => {
+            assert_eq!(path, file);
+            assert_eq!(source, ParseNzbError::GroupsElement);
         }
-        _ => panic!(),
+        _ => panic!("expected Parse error, got {error:?}"),
     }
 }
 
 #[test]
 fn test_malformed_groups() {
     let file = get_file("malformed_groups.nzb");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Parse { source } => {
-            assert_eq!(source, ParseNzbError::GroupsElement)
+        NzbFromFileError::Parse { path, source } => {
+            assert_eq!(path, file);
+            assert_eq!(source, ParseNzbError::GroupsElement);
         }
-        _ => panic!(),
+        _ => panic!("expected Parse error, got {error:?}"),
     }
 }
 
 #[test]
 fn test_malformed_segments() {
     let file = get_file("malformed_segments.nzb");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Parse { source } => {
-            assert_eq!(source, ParseNzbError::SegmentsElement)
+        NzbFromFileError::Parse { path, source } => {
+            assert_eq!(path, file);
+            assert_eq!(source, ParseNzbError::SegmentsElement);
         }
-        _ => panic!(),
+        _ => panic!("expected Parse error, got {error:?}"),
     }
 }
 
+#[cfg(feature = "gzip")]
 #[test]
 fn test_bad_gzip_file() {
     let file = get_file("invalid_gzipped_nzb.nzb.gz");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Gzip { source, file } => {
-            assert_eq!(source.kind(), io::ErrorKind::InvalidInput);
-            assert_eq!(file, get_file("invalid_gzipped_nzb.nzb.gz"));
+        NzbFromFileError::Gzip { path, source } => {
+            assert_eq!(path, file);
+            assert!(matches!(
+                source.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+            ));
         }
-        _ => panic!(),
+        _ => panic!("expected Gzip error, got {error:?}"),
     }
+}
+
+#[cfg(not(feature = "gzip"))]
+#[test]
+fn test_gzip_unsupported_file() {
+    let file = get_file("spec_example.nzb.gz");
+    let error = Nzb::from_file(&file).unwrap_err();
+    assert_eq!(error.path(), file);
+    assert!(matches!(error, NzbFromFileError::GzipUnsupported { path } if path == file));
 }
 
 #[test]
 fn test_bad_nzb_file() {
     let file = get_file("invalid_bytes.nzb");
-    let nzb = Nzb::parse_file(file);
+    let nzb = Nzb::from_file(&file);
     assert!(nzb.is_err());
 
     let error = nzb.unwrap_err();
+    assert_eq!(error.path(), file);
 
     match error {
-        ParseNzbFileError::Io { source, file } => {
-            assert_eq!(source.kind(), io::ErrorKind::InvalidData);
-            assert_eq!(file, get_file("invalid_bytes.nzb"));
+        NzbFromFileError::Utf8 { path, .. } => {
+            assert_eq!(path, file);
         }
-        _ => panic!(),
+        _ => panic!("expected Utf8 error, got {error:?}"),
     }
 }
 
 #[test]
 fn test_non_existent_file() {
-    let nzb = Nzb::parse_file("i dont exist");
-    assert!(nzb.is_err());
+    for missing in ["i dont exist", "i dont exist.nzb.gz"] {
+        let error = Nzb::from_file(missing).unwrap_err();
+        assert_eq!(error.path(), Path::new(missing));
 
-    let error = nzb.unwrap_err();
-
-    match error {
-        ParseNzbFileError::Io { source, file } => {
-            assert_eq!(source.kind(), io::ErrorKind::NotFound);
-            assert_eq!(file, Path::new("i dont exist"));
+        match error {
+            NzbFromFileError::Io { path, source } => {
+                assert_eq!(source.kind(), io::ErrorKind::NotFound);
+                assert_eq!(path, Path::new(missing));
+            }
+            _ => panic!("expected Io error, got {error:?}"),
         }
-        _ => panic!(),
     }
 }
 

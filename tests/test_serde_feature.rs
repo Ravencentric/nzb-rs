@@ -14,9 +14,9 @@ fn get_file(name: &str) -> PathBuf {
 
 #[rstest]
 #[case::spec_example_nzb(get_file("spec_example.nzb"))]
-#[case::spec_example_nzb_gz(get_file("spec_example.nzb.gz"))]
+#[cfg_attr(feature = "gzip", case::spec_example_nzb_gz(get_file("spec_example.nzb.gz")))]
 fn test_serde_feature(#[case] nzb_file: PathBuf) {
-    let original = Nzb::parse_file(nzb_file).unwrap();
+    let original = Nzb::from_file(nzb_file).unwrap();
     let serialized = serde_json::to_string(&original).unwrap();
     let nzb = serde_json::from_str(&serialized).unwrap();
     assert_eq!(original, nzb);
@@ -24,9 +24,12 @@ fn test_serde_feature(#[case] nzb_file: PathBuf) {
 
 #[rstest]
 #[case::valid_nzb_with_bad_segments(get_file("valid_nzb_with_bad_segments.nzb"))]
-#[case::valid_nzb_with_bad_segments_gz(get_file("valid_nzb_with_bad_segments.nzb.gz"))]
+#[cfg_attr(
+    feature = "gzip",
+    case::valid_nzb_with_bad_segments_gz(get_file("valid_nzb_with_bad_segments.nzb.gz"))
+)]
 fn test_valid_nzb_with_one_missing_segment(#[case] nzb_file: PathBuf) {
-    let original = Nzb::parse_file(nzb_file).unwrap();
+    let original = Nzb::from_file(nzb_file).unwrap();
     let serialized = serde_json::to_string(&original).unwrap();
     let nzb = serde_json::from_str(&serialized).unwrap();
     assert_eq!(original, nzb);
