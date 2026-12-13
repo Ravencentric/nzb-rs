@@ -7,6 +7,12 @@ use crate::errors::FileError;
 use crate::segment::Segment;
 use crate::subject;
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct FileCache {
+    size: u64,
+    name: Option<(usize, usize)>,
+}
+
 /// Represents a single file, consisting of segments that make up a file.
 #[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -17,7 +23,7 @@ pub struct File {
     groups: Vec<String>,
     segments: Vec<Segment>,
     #[cfg_attr(feature = "serde", serde(skip))]
-    name: Option<(usize, usize)>,
+    cache: FileCache,
 }
 
 impl fmt::Debug for File {
@@ -113,7 +119,10 @@ impl File {
         segments.sort_by_key(Segment::number);
 
         let subject = subject.into();
-        let name = subject::file_name_span(&subject);
+        let cache = FileCache {
+            size: segments.iter().map(|s| u64::from(s.size())).sum(),
+            name: subject::file_name_span(&subject),
+        };
 
         Ok(Self {
             poster: poster.into(),
@@ -121,7 +130,7 @@ impl File {
             subject,
             groups,
             segments,
-            name,
+            cache,
         })
     }
 
@@ -158,14 +167,14 @@ impl File {
     /// Size of the file calculated from the sum of segment sizes.
     #[must_use]
     pub fn size(&self) -> u64 {
-        self.segments.iter().map(|x| u64::from(x.size())).sum::<u64>()
+        self.cache.size
     }
 
     /// Complete name of the file with its extension extracted from the subject.
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
-        self.name.map(|(start, end)| &self.subject[start..end])
+        self.cache.name.map(|(start, end)| &self.subject[start..end])
     }
 
     /// Base name of the file without its extension extracted from the [`File::name`].
@@ -263,10 +272,11 @@ mod tests {
         let file = File::new("poster", ts, "[1/1] - \"movie.mkv\"", ["g"], [seg(1)]).unwrap();
 
         let json = serde_json::to_string(&file).unwrap();
-        assert!(!json.contains("\"name\""));
+        assert!(!json.contains("\"cache\""));
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
         assert_eq!(roundtripped.name(), Some("movie.mkv"));
+        assert_eq!(roundtripped.size(), 100);
 
         let empty_groups = r#"{"poster":"p","posted_at":"2024-01-28T10:38:28Z","subject":"s","groups":[],"segments":[{"number":1,"size":10,"message_id":"a@b"}]}"#;
         assert!(serde_json::from_str::<File>(empty_groups).is_err());
