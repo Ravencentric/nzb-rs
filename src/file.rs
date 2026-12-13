@@ -69,21 +69,21 @@ impl File {
         self.segments.iter().map(|x| u64::from(x.size())).sum::<u64>()
     }
 
-    /// Complete name of the file with it's extension extracted from the subject.
+    /// Complete name of the file with its extension extracted from the subject.
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
         subject::file_name(&self.subject)
     }
 
-    /// Base name of the file without it's extension extracted from the [`File::name`].
+    /// Base name of the file without its extension extracted from the [`File::name`].
     /// May return [`None`] if it fails to extract the stem.
     #[must_use]
     pub fn stem(&self) -> Option<&str> {
         self.name().map(subject::file_stem)
     }
 
-    ///  Extension of the file extracted from the [`File::name`].
+    /// Extension of the file extracted from the [`File::name`].
     /// May return [`None`] if it fails to extract the extension.
     #[must_use]
     pub fn extension(&self) -> Option<&str> {
@@ -94,10 +94,10 @@ impl File {
     ///
     /// This method ensures consistent extension comparison
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
+    #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        let ext = ext.as_ref().strip_prefix('.').unwrap_or_else(|| ext.as_ref()).trim();
-        self.extension()
-            .is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
+        self.name()
+            .is_some_and(|name| subject::has_extension(name, ext.as_ref()))
     }
 
     /// Return [`true`] if the file is a `.par2` file, [`false`] otherwise.
@@ -113,6 +113,7 @@ impl File {
     }
 
     /// Return [`true`] if the file is obfuscated, [`false`] otherwise.
+    #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)
     }
