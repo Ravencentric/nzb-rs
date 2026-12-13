@@ -32,13 +32,6 @@ impl MetaType {
 }
 
 /// Represents optional creator-definable metadata in an NZB.
-///
-/// Fields specified by the NZB spec (`title`, `category`, `password`, `tag`)
-/// are available through dedicated accessors. Any additional `<meta>` entries
-/// are stored under normalized lowercase keys and accessible via [`Meta::extra`]
-/// and [`Meta::extras`].
-///
-/// Use [`Meta::builder`] to construct a [`Meta`] programmatically.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Meta {
@@ -86,10 +79,7 @@ impl<'de> serde::Deserialize<'de> for Meta {
 
 /// Builder for constructing a [`Meta`] instance.
 ///
-/// Whitespace-only values (and whitespace-only extra keys) are ignored.
-/// Extra keys are normalized to lowercase, and standard metadata keys
-/// (`title`, `category`, `password`, `tag`) passed to [`MetaBuilder::extra`]
-/// are routed to their corresponding standard fields.
+/// Whitespace-only keys and values are ignored.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MetaBuilder {
     title: Option<String>,
@@ -100,13 +90,13 @@ pub struct MetaBuilder {
 }
 
 impl MetaBuilder {
-    /// Creates an empty [`MetaBuilder`].
+    /// Creates a new [`MetaBuilder`] instance.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets the title. Whitespace-only values are ignored.
+    /// Sets the title.
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let title = title.into();
@@ -116,7 +106,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Sets the category. Whitespace-only values are ignored.
+    /// Sets the category.
     #[must_use]
     pub fn category(mut self, category: impl Into<String>) -> Self {
         let category = category.into();
@@ -126,7 +116,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Appends a password entry. Whitespace-only values are ignored.
+    /// Appends a password.
     #[must_use]
     pub fn password(mut self, password: impl Into<String>) -> Self {
         let password = password.into();
@@ -136,7 +126,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Appends multiple password entries. Whitespace-only values are ignored.
+    /// Appends multiple passwords.
     #[must_use]
     pub fn passwords(mut self, passwords: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for password in passwords {
@@ -145,7 +135,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Appends a tag entry. Whitespace-only values are ignored.
+    /// Appends a tag.
     #[must_use]
     pub fn tag(mut self, tag: impl Into<String>) -> Self {
         let tag = tag.into();
@@ -155,7 +145,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Appends multiple tag entries. Whitespace-only values are ignored.
+    /// Appends multiple tags.
     #[must_use]
     pub fn tags(mut self, tags: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for tag in tags {
@@ -164,11 +154,10 @@ impl MetaBuilder {
         self
     }
 
-    /// Adds a metadata entry for an arbitrary key.
+    /// Adds an extra metadata entry for `key`.
     ///
-    /// Keys are trimmed and normalized to lowercase. Standard keys
-    /// (`title`, `category`, `password`, `tag`) are routed to their dedicated
-    /// fields instead of `extras`. Whitespace-only keys or values are ignored.
+    /// Keys matching spec-defined types (`title`, `category`, `password`, `tag`)
+    /// are routed to their corresponding fields.
     #[must_use]
     pub fn extra(mut self, key: impl AsRef<str>, value: impl Into<String>) -> Self {
         let key = key.as_ref().trim();
@@ -193,7 +182,7 @@ impl MetaBuilder {
         self
     }
 
-    /// Finishes building and returns the [`Meta`] instance.
+    /// Consumes the builder and returns the constructed [`Meta`] instance.
     #[must_use]
     pub fn build(self) -> Meta {
         Meta {
@@ -207,7 +196,7 @@ impl MetaBuilder {
 }
 
 impl Meta {
-    /// Creates a [`MetaBuilder`] for constructing a [`Meta`] instance.
+    /// Creates a new [`MetaBuilder`] instance.
     #[must_use]
     pub fn builder() -> MetaBuilder {
         MetaBuilder::new()
@@ -218,12 +207,27 @@ impl Meta {
     /// Extracts metadata from `<meta>` elements under `<head>` according
     /// to the [NZB specification’s `Metadata Defined Types`][0].
     ///
-    /// Standard types (`title`, `password`, `tag`, `category`) populate their
-    /// dedicated fields; if multiple `title` or `category` entries are present,
-    /// the first non-blank one wins. All other non-blank `<meta>` entries are
-    /// stored in `extras` under their lowercased `type` key.
+    /// Supported types:
+    /// - `title` (single)
+    /// - `password` (multiple allowed)
+    /// - `tag` (multiple allowed)
+    /// - `category` (single)
+    ///
+    /// If multiple `title` or `category` entries are present, the first one wins.
+    /// Any other `<meta type="...">` entries are stored as extra metadata.
     ///
     /// [0]: <https://sabnzbd.org/wiki/extra/nzb-spec>
+    ///
+    /// # Example
+    ///
+    /// ```xml
+    /// <head>
+    ///     <meta type="title">Your File!</meta>
+    ///     <meta type="password">secret</meta>
+    ///     <meta type="tag">HD</meta>
+    ///     <meta type="category">TV</meta>
+    /// </head>
+    /// ```
     pub(crate) fn parse(nzb: &roxmltree::Document) -> Self {
         let mut title: Option<String> = None;
         let mut passwords: Vec<String> = Vec::new();
@@ -295,11 +299,8 @@ impl Meta {
         self.category.as_deref()
     }
 
-    /// Values for a non-standard `<meta type="...">` entry.
-    ///
-    /// Lookup is case-insensitive. Returns an empty slice if the key is
-    /// not present (standard types `title`, `category`, `password`, and `tag`
-    /// are stored in their dedicated accessors instead).
+    /// Non-standard metadata values associated with `key`, or an empty slice if absent.
+    /// Lookup is case-insensitive.
     #[must_use]
     pub fn extra(&self, key: &str) -> &[String] {
         let key = key.trim();
@@ -315,8 +316,7 @@ impl Meta {
         }
     }
 
-    /// Iterator over all non-standard `<meta>` entries as `(key, values)` pairs,
-    /// sorted by normalized lowercase key.
+    /// Iterator over non-standard `(key, values)` metadata entries associated with the NZB.
     pub fn extras(&self) -> impl ExactSizeIterator<Item = (&str, &[String])> + DoubleEndedIterator {
         self.extras.iter().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
