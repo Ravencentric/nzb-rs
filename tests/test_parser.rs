@@ -323,6 +323,11 @@ fn test_non_standard_meta() {
     assert_eq!(nzb.meta().category(), None);
     assert!(nzb.meta().passwords().is_empty());
     assert!(nzb.meta().tags().is_empty());
+    assert_eq!(nzb.meta().extra("name"), ["Your File!"]);
+    assert_eq!(nzb.meta().extra("badmeta1"), ["secret"]);
+    assert_eq!(nzb.meta().extra("badmeta2"), ["HD"]);
+    assert_eq!(nzb.meta().extra("badmeta3"), ["TV"]);
+    assert_eq!(nzb.meta().extras().len(), 4);
 }
 
 #[test]

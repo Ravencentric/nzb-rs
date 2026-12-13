@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 /// NZB `<meta type="...">` values defined by the
 /// [`Metadata Defined Types` in the NZB specification][0].
 ///
@@ -30,47 +32,204 @@ impl MetaType {
 }
 
 /// Represents optional creator-definable metadata in an NZB.
+///
+/// Standard NZB specification fields (`title`, `category`, `password`, `tag`)
+/// are available through dedicated accessors. Any additional `<meta>` entries
+/// are stored under normalized lowercase keys and accessible via [`Meta::extra`]
+/// and [`Meta::extras`].
+///
+/// Use [`Meta::builder`] to construct a [`Meta`] programmatically.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Meta {
     title: Option<String>,
     passwords: Vec<String>,
     tags: Vec<String>,
     category: Option<String>,
+    extras: BTreeMap<String, Vec<String>>,
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Meta {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Default, serde::Deserialize)]
+        #[serde(default)]
+        struct RawMeta {
+            title: Option<String>,
+            passwords: Vec<String>,
+            tags: Vec<String>,
+            category: Option<String>,
+            extras: BTreeMap<String, Vec<String>>,
+        }
+
+        let raw = RawMeta::deserialize(deserializer)?;
+        let mut builder = Meta::builder();
+        if let Some(title) = raw.title {
+            builder = builder.title(title);
+        }
+        builder = builder.passwords(raw.passwords);
+        builder = builder.tags(raw.tags);
+        if let Some(category) = raw.category {
+            builder = builder.category(category);
+        }
+        for (key, values) in raw.extras {
+            for value in values {
+                builder = builder.extra(&key, value);
+            }
+        }
+        Ok(builder.build())
+    }
+}
+
+/// Builder for constructing a [`Meta`] instance.
+///
+/// Whitespace-only values (and whitespace-only extra keys) are ignored.
+/// Extra keys are normalized to ASCII lowercase, and standard metadata keys
+/// (`title`, `category`, `password`, `tag`) passed to [`MetaBuilder::extra`]
+/// are routed to their corresponding standard fields.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MetaBuilder {
+    title: Option<String>,
+    passwords: Vec<String>,
+    tags: Vec<String>,
+    category: Option<String>,
+    extras: BTreeMap<String, Vec<String>>,
+}
+
+impl MetaBuilder {
+    /// Creates an empty [`MetaBuilder`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the title. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        let title = title.into();
+        if !title.trim().is_empty() {
+            self.title = Some(title);
+        }
+        self
+    }
+
+    /// Sets the category. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn category(mut self, category: impl Into<String>) -> Self {
+        let category = category.into();
+        if !category.trim().is_empty() {
+            self.category = Some(category);
+        }
+        self
+    }
+
+    /// Appends a password entry. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn password(mut self, password: impl Into<String>) -> Self {
+        let password = password.into();
+        if !password.trim().is_empty() {
+            self.passwords.push(password);
+        }
+        self
+    }
+
+    /// Appends multiple password entries. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn passwords(mut self, passwords: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for password in passwords {
+            self = self.password(password);
+        }
+        self
+    }
+
+    /// Appends a tag entry. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn tag(mut self, tag: impl Into<String>) -> Self {
+        let tag = tag.into();
+        if !tag.trim().is_empty() {
+            self.tags.push(tag);
+        }
+        self
+    }
+
+    /// Appends multiple tag entries. Whitespace-only values are ignored.
+    #[must_use]
+    pub fn tags(mut self, tags: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for tag in tags {
+            self = self.tag(tag);
+        }
+        self
+    }
+
+    /// Adds a metadata entry for an arbitrary key.
+    ///
+    /// Keys are trimmed and normalized to ASCII lowercase. Standard keys
+    /// (`title`, `category`, `password`, `tag`) are routed to their dedicated
+    /// fields instead of `extras`. Whitespace-only keys or values are ignored.
+    #[must_use]
+    pub fn extra(mut self, key: impl AsRef<str>, value: impl Into<String>) -> Self {
+        let key = key.as_ref().trim();
+        if key.is_empty() {
+            return self;
+        }
+
+        let value = value.into();
+        if value.trim().is_empty() {
+            return self;
+        }
+
+        match MetaType::parse(key) {
+            Some(MetaType::Title) => self.title = Some(value),
+            Some(MetaType::Password) => self.passwords.push(value),
+            Some(MetaType::Tag) => self.tags.push(value),
+            Some(MetaType::Category) => self.category = Some(value),
+            None => {
+                self.extras.entry(key.to_ascii_lowercase()).or_default().push(value);
+            }
+        }
+        self
+    }
+
+    /// Finishes building and returns the [`Meta`] instance.
+    #[must_use]
+    pub fn build(self) -> Meta {
+        Meta {
+            title: self.title,
+            passwords: self.passwords,
+            tags: self.tags,
+            category: self.category,
+            extras: self.extras,
+        }
+    }
 }
 
 impl Meta {
+    /// Creates a [`MetaBuilder`] for constructing a [`Meta`] instance.
+    #[must_use]
+    pub fn builder() -> MetaBuilder {
+        MetaBuilder::new()
+    }
+
     /// Parse `<meta>` fields from an NZB document.
     ///
     /// Extracts metadata from `<meta>` elements under `<head>` according
     /// to the [NZB specification’s `Metadata Defined Types`][0].
     ///
-    /// Supported types:
-    /// - `title` (single)
-    /// - `password` (multiple allowed)
-    /// - `tag` (multiple allowed)
-    /// - `category` (single)
-    ///
-    /// Unknown `<meta type="...">` values are ignored. If multiple
-    /// `title` or `category` entries are present, the first one wins.
+    /// Standard types (`title`, `password`, `tag`, `category`) populate their
+    /// dedicated fields; if multiple `title` or `category` entries are present,
+    /// the first non-blank one wins. All other non-blank `<meta>` entries are
+    /// stored in `extras` under their ASCII-lowercased `type` key.
     ///
     /// [0]: <https://sabnzbd.org/wiki/extra/nzb-spec>
-    ///
-    /// # Example
-    ///
-    /// ```xml
-    /// <head>
-    ///     <meta type="title">Your File!</meta>
-    ///     <meta type="password">secret</meta>
-    ///     <meta type="tag">HD</meta>
-    ///     <meta type="category">TV</meta>
-    /// </head>
-    /// ```
     pub(crate) fn parse(nzb: &roxmltree::Document) -> Self {
         let mut title: Option<String> = None;
         let mut passwords: Vec<String> = Vec::new();
         let mut tags: Vec<String> = Vec::new();
         let mut category: Option<String> = None;
+        let mut extras: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
         let metas = nzb
             .root_element()
@@ -80,7 +239,7 @@ impl Meta {
             .filter(|n| n.has_tag_name("meta"));
 
         for meta in metas {
-            let Some(typ) = meta.attribute("type").and_then(MetaType::parse) else {
+            let Some(key) = meta.attribute("type").map(str::trim).filter(|k| !k.is_empty()) else {
                 continue;
             };
 
@@ -88,14 +247,20 @@ impl Meta {
                 continue;
             };
 
-            match typ {
-                MetaType::Title => {
+            match MetaType::parse(key) {
+                Some(MetaType::Title) => {
                     title.get_or_insert_with(|| text.to_owned());
                 }
-                MetaType::Password => passwords.push(text.to_owned()),
-                MetaType::Tag => tags.push(text.to_owned()),
-                MetaType::Category => {
+                Some(MetaType::Password) => passwords.push(text.to_owned()),
+                Some(MetaType::Tag) => tags.push(text.to_owned()),
+                Some(MetaType::Category) => {
                     category.get_or_insert_with(|| text.to_owned());
+                }
+                None => {
+                    extras
+                        .entry(key.to_ascii_lowercase())
+                        .or_default()
+                        .push(text.to_owned());
                 }
             }
         }
@@ -105,22 +270,7 @@ impl Meta {
             passwords,
             tags,
             category,
-        }
-    }
-
-    /// Creates a new [`Meta`] instance.
-    #[must_use]
-    pub fn new(
-        title: Option<impl Into<String>>,
-        passwords: impl IntoIterator<Item = impl Into<String>>,
-        tags: impl IntoIterator<Item = impl Into<String>>,
-        category: Option<impl Into<String>>,
-    ) -> Self {
-        Self {
-            title: title.map(Into::into),
-            passwords: passwords.into_iter().map(Into::into).collect(),
-            tags: tags.into_iter().map(Into::into).collect(),
-            category: category.map(Into::into),
+            extras,
         }
     }
 
@@ -146,6 +296,32 @@ impl Meta {
     #[must_use]
     pub fn category(&self) -> Option<&str> {
         self.category.as_deref()
+    }
+
+    /// Values for a non-standard `<meta type="...">` entry.
+    ///
+    /// Lookup is ASCII case-insensitive. Returns an empty slice if the key is
+    /// not present (standard types `title`, `category`, `password`, and `tag`
+    /// are stored in their dedicated accessors instead).
+    #[must_use]
+    pub fn extra(&self, key: &str) -> &[String] {
+        let key = key.trim();
+        if key.is_empty() {
+            return &[];
+        }
+
+        if key.bytes().all(|b| !b.is_ascii_uppercase()) {
+            self.extras.get(key).map_or(&[], Vec::as_slice)
+        } else {
+            let lower = key.to_ascii_lowercase();
+            self.extras.get(&lower).map_or(&[], Vec::as_slice)
+        }
+    }
+
+    /// Iterator over all non-standard `<meta>` entries as `(key, values)` pairs,
+    /// sorted by normalized lowercase key.
+    pub fn extras(&self) -> impl ExactSizeIterator<Item = (&str, &[String])> + DoubleEndedIterator {
+        self.extras.iter().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
 }
 
@@ -202,6 +378,7 @@ mod tests {
         assert_eq!(meta.passwords(), vec!["secret"]);
         assert_eq!(meta.tags(), vec!["HD"]);
         assert_eq!(meta.category(), Some("TV"));
+        assert_eq!(meta.extras().len(), 0);
     }
 
     #[test]
@@ -236,7 +413,7 @@ mod tests {
             "#,
         );
 
-        assert_eq!(meta.title.as_deref(), Some("First"));
+        assert_eq!(meta.title(), Some("First"));
     }
 
     #[test]
@@ -256,14 +433,17 @@ mod tests {
     }
 
     #[test]
-    fn test_ignores_unknown_meta_types() {
+    fn test_captures_extra_meta_types() {
         let meta = parse_metadata_from_xml(
             r#"
             <nzb>
                 <head>
                     <meta type="title">Known</meta>
-                    <meta type="x-custom">Ignored</meta>
-                    <meta type="nonsense">Ignored</meta>
+                    <meta type="X-Custom">First</meta>
+                    <meta type="x-custom">Second</meta>
+                    <meta type="imdb">tt1234567</meta>
+                    <meta type="   ">Blank key</meta>
+                    <meta type="empty-val">   </meta>
                 </head>
             </nzb>
             "#,
@@ -273,6 +453,27 @@ mod tests {
         assert!(meta.passwords().is_empty());
         assert!(meta.tags().is_empty());
         assert!(meta.category().is_none());
+
+        assert_eq!(meta.extra("x-custom"), ["First", "Second"]);
+        assert_eq!(meta.extra("X-CUSTOM"), ["First", "Second"]);
+        assert_eq!(meta.extra("imdb"), ["tt1234567"]);
+        assert_eq!(meta.extra("empty-val"), &[] as &[String]);
+        assert_eq!(meta.extra("missing"), &[] as &[String]);
+        assert_eq!(meta.extra("title"), &[] as &[String]);
+
+        let extras: Vec<_> = meta.extras().collect();
+        assert_eq!(
+            extras,
+            vec![
+                ("imdb", &["tt1234567".to_string()][..]),
+                ("x-custom", &["First".to_string(), "Second".to_string()][..]),
+            ]
+        );
+        assert_eq!(meta.extras().len(), 2);
+        assert_eq!(
+            meta.extras().rev().map(|(k, _)| k).collect::<Vec<_>>(),
+            vec!["x-custom", "imdb"]
+        );
     }
 
     #[test]
@@ -323,6 +524,8 @@ mod tests {
                     <meta type="password"> padded </meta>
                     <meta type="tag">	</meta>
                     <meta type="category"></meta>
+                    <meta type="x-note">   </meta>
+                    <meta type="x-note"> kept </meta>
                 </head>
             </nzb>
             "#,
@@ -331,5 +534,62 @@ mod tests {
         assert_eq!(meta.passwords(), vec![" padded "]);
         assert!(meta.tags().is_empty());
         assert_eq!(meta.category(), None);
+        assert_eq!(meta.extra("x-note"), [" kept "]);
+    }
+
+    #[test]
+    fn test_meta_builder() {
+        assert_eq!(Meta::builder().build(), Meta::default());
+
+        let meta = Meta::builder()
+            .title("My Release")
+            .title("   ")
+            .category("Movies")
+            .password("pw1")
+            .passwords(["   ", "pw2"])
+            .tag("HD")
+            .tags(["", "x265"])
+            .extra("X-Source", "Indexer")
+            .extra("x-source", "Backup")
+            .extra("   ", "ignored")
+            .extra("x-blank", "   ")
+            .extra("TAG", "HEVC")
+            .extra("PASSWORD", "pw3")
+            .build();
+
+        assert_eq!(meta.title(), Some("My Release"));
+        assert_eq!(meta.category(), Some("Movies"));
+        assert_eq!(meta.passwords(), ["pw1", "pw2", "pw3"]);
+        assert_eq!(meta.tags(), ["HD", "x265", "HEVC"]);
+        assert_eq!(meta.extra("x-source"), ["Indexer", "Backup"]);
+        assert_eq!(meta.extras().len(), 1);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn test_meta_serde_roundtrip_and_normalization() {
+        let meta = Meta::builder()
+            .title("My Release")
+            .category("TV")
+            .password("secret")
+            .tag("HD")
+            .extra("imdb", "tt1234567")
+            .build();
+
+        let json = serde_json::to_string(&meta).unwrap();
+        let roundtripped: Meta = serde_json::from_str(&json).unwrap();
+        assert_eq!(roundtripped, meta);
+
+        let partial: Meta = serde_json::from_str(r#"{"title": "Only Title"}"#).unwrap();
+        assert_eq!(partial.title(), Some("Only Title"));
+        assert!(partial.passwords().is_empty());
+        assert_eq!(partial.extras().len(), 0);
+
+        let messy: Meta =
+            serde_json::from_str(r#"{"title": "   ", "extras": {"X-Foo": ["val", "  "], "TAG": ["HD"]}}"#).unwrap();
+        assert_eq!(messy.title(), None);
+        assert_eq!(messy.tags(), ["HD"]);
+        assert_eq!(messy.extra("x-foo"), ["val"]);
+        assert_eq!(messy.extras().len(), 1);
     }
 }
