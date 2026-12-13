@@ -90,12 +90,6 @@ pub struct MetaBuilder {
 }
 
 impl MetaBuilder {
-    /// Creates a new [`MetaBuilder`] instance.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Sets the title.
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
@@ -205,7 +199,7 @@ impl Meta {
     /// Creates a new [`MetaBuilder`] instance.
     #[must_use]
     pub fn builder() -> MetaBuilder {
-        MetaBuilder::new()
+        MetaBuilder::default()
     }
 
     /// Parse `<meta>` fields from an NZB document.
