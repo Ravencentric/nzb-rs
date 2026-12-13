@@ -1,4 +1,4 @@
-use chrono::DateTime;
+use jiff::Timestamp;
 use roxmltree::Document;
 
 use crate::errors::{FileAttributeKind, ParseNzbError};
@@ -25,7 +25,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, ParseNzbError> {
         let posted_at = node
             .attribute("date") // Unix timestamp in seconds
             .and_then(|d| d.parse::<i64>().ok())
-            .and_then(|d| DateTime::from_timestamp(d, 0))
+            .and_then(|d| Timestamp::from_second(d).ok())
             .ok_or(ParseNzbError::FileAttribute(FileAttributeKind::Date))?;
 
         let subject = node
