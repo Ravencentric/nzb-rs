@@ -4,7 +4,7 @@ use std::fmt;
 use jiff::Timestamp;
 
 use crate::errors::FileError;
-use crate::segment::Segment;
+use crate::segment::{Segment, Segments};
 use crate::subject;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,8 +163,8 @@ impl File {
 
     /// Segments that make up the file.
     #[must_use]
-    pub fn segments(&self) -> &[Segment] {
-        &self.segments
+    pub fn segments(&self) -> Segments<'_> {
+        Segments::new(&self.segments)
     }
 
     /// Size of the file calculated from the sum of segment sizes.

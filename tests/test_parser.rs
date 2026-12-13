@@ -36,8 +36,9 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1071674882).unwrap());
     assert_eq!(nzb.size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
+    assert!(!nzb.files()[0].segments().is_incomplete());
     assert_eq!(
-        nzb.files()[0].segments(),
+        nzb.files()[0].segments().as_slice(),
         [
             Segment::new(102_394, 1, "123456789abcdef@news.newzbin.com").unwrap(),
             Segment::new(4_501, 2, "987654321fedbca@news.newzbin.com").unwrap(),
@@ -202,6 +203,8 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["alt.binaries.boneless"]);
     assert_eq!(nzb.par2_size(), 5_183_128);
     assert_eq!(nzb.par2_percentage().floor(), 25.0);
+    assert!(nzb.file().segments().is_incomplete());
+    assert_eq!(nzb.file().segments().missing().collect::<Vec<_>>(), vec![11, 12, 13]);
     assert_eq!(
         nzb.file(),
         &File::new(

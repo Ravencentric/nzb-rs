@@ -169,7 +169,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            files[0].segments(),
+            files[0].segments().as_slice(),
             [
                 Segment::new(100, 1, "first@example").unwrap(),
                 Segment::new(200, 2, "second-a@example").unwrap(),

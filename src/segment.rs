@@ -1,3 +1,6 @@
+use std::ops::Index;
+use std::slice::{self, SliceIndex};
+
 use crate::errors::SegmentError;
 
 /// Represents a single segment of a file in an NZB.
@@ -77,6 +80,99 @@ impl Segment {
     }
 }
 
+/// Borrowed view over the non-empty, sequence-ordered segments of a [`File`](crate::File).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Segments<'a>(&'a [Segment]);
+
+impl<'a> Segments<'a> {
+    pub(crate) fn new(segments: &'a [Segment]) -> Self {
+        debug_assert!(!segments.is_empty());
+        Self(segments)
+    }
+
+    /// Returns the underlying slice of segments.
+    #[must_use]
+    pub fn as_slice(&self) -> &'a [Segment] {
+        self.0
+    }
+
+    /// Returns an iterator over the segments.
+    pub fn iter(&self) -> slice::Iter<'a, Segment> {
+        self.0.iter()
+    }
+
+    /// Number of segments. Always at least `1`.
+    #[allow(clippy::len_without_is_empty)]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// First segment in sequence order.
+    #[must_use]
+    pub fn first(&self) -> &'a Segment {
+        self.0.first().expect("segments should be non-empty")
+    }
+
+    /// Last segment in sequence order.
+    #[must_use]
+    pub fn last(&self) -> &'a Segment {
+        self.0.last().expect("segments should be non-empty")
+    }
+
+    /// Returns [`true`] if any segment number in `1..=last().number()` is missing.
+    #[must_use]
+    pub fn is_incomplete(&self) -> bool {
+        if u64::from(self.last().number()) > self.0.len() as u64 {
+            return true;
+        }
+        self.missing().next().is_some()
+    }
+
+    /// Iterator over missing segment numbers in `1..=last().number()`, in ascending order.
+    pub fn missing(&self) -> impl Iterator<Item = u32> + 'a {
+        let mut expected: u32 = 1;
+        self.0.iter().flat_map(move |seg| {
+            let num = seg.number();
+            let gap = expected..num;
+            expected = expected.max(num.saturating_add(1));
+            gap
+        })
+    }
+}
+
+impl AsRef<[Segment]> for Segments<'_> {
+    fn as_ref(&self) -> &[Segment] {
+        self.0
+    }
+}
+
+impl<I: SliceIndex<[Segment]>> Index<I> for Segments<'_> {
+    type Output = I::Output;
+
+    fn index(&self, index: I) -> &Self::Output {
+        &self.0[index]
+    }
+}
+
+impl<'a> IntoIterator for Segments<'a> {
+    type Item = &'a Segment;
+    type IntoIter = slice::Iter<'a, Segment>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &Segments<'a> {
+    type Item = &'a Segment;
+    type IntoIter = slice::Iter<'a, Segment>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +194,51 @@ mod tests {
         let s1 = Segment::new(999, 1, "z@example").unwrap();
         let s2 = Segment::new(100, 2, "a@example").unwrap();
         assert!(s1 < s2);
+    }
+
+    #[test]
+    fn test_segments_view_complete_and_duplicates() {
+        let segs = [
+            Segment::new(100, 1, "id1@example").unwrap(),
+            Segment::new(100, 2, "id2a@example").unwrap(),
+            Segment::new(100, 2, "id2b@example").unwrap(),
+            Segment::new(100, 3, "id3@example").unwrap(),
+        ];
+        let view = Segments::new(&segs);
+
+        assert_eq!(view.len(), 4);
+        assert_eq!(view.first().number(), 1);
+        assert_eq!(view.last().number(), 3);
+        assert_eq!(view[0].number(), 1);
+        assert_eq!(view[1..3].len(), 2);
+        assert_eq!(view.as_ref(), &segs);
+        assert_eq!(view.into_iter().count(), 4);
+        assert!(!view.is_incomplete());
+        assert_eq!(view.missing().collect::<Vec<_>>(), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn test_segments_view_missing_and_duplicate_masked_gap() {
+        // Missing at start and middle.
+        let gapped = [
+            Segment::new(100, 3, "id3@example").unwrap(),
+            Segment::new(100, 4, "id4@example").unwrap(),
+            Segment::new(100, 7, "id7@example").unwrap(),
+        ];
+        let view = Segments::new(&gapped);
+        assert!(view.is_incomplete());
+        assert_eq!(view.missing().collect::<Vec<_>>(), vec![1, 2, 5, 6]);
+
+        // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
+        let masked = [
+            Segment::new(100, 1, "id1@example").unwrap(),
+            Segment::new(100, 2, "id2a@example").unwrap(),
+            Segment::new(100, 2, "id2b@example").unwrap(),
+            Segment::new(100, 4, "id4@example").unwrap(),
+        ];
+        let view = Segments::new(&masked);
+        assert!(view.is_incomplete());
+        assert_eq!(view.missing().collect::<Vec<_>>(), vec![3]);
     }
 
     #[cfg(feature = "serde")]
