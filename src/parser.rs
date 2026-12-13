@@ -88,18 +88,6 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
         files.push(file);
     }
 
-    // The NZB must contain at least one <file>.
-    if files.is_empty() {
-        return Err(NzbParseError::MissingFiles);
-    }
-
-    // Reject NZBs that contain only PAR2 repair files.
-    if files.iter().all(File::is_par2) {
-        return Err(NzbParseError::OnlyPar2Files);
-    }
-
-    files.sort();
-
     Ok(files)
 }
 

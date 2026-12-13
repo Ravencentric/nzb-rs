@@ -30,6 +30,21 @@ pub enum FileError {
     MissingSegments,
 }
 
+/// Represents errors that can occur when constructing an [`Nzb`](crate::Nzb).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NzbError {
+    /// Indicates that no files were provided.
+    #[error("An NZB must contain at least one file.")]
+    MissingFiles,
+
+    /// Indicates that all provided files are `.par2` files.
+    #[error(
+        "An NZB cannot contain only `.par2` files. \
+        It must include at least one non-`.par2` file."
+    )]
+    OnlyPar2Files,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Represents the attributes that can be present in a 'file' element of an NZB document.
 pub enum FileAttributeKind {

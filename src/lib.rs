@@ -10,7 +10,7 @@ mod subject;
 mod xml;
 
 pub use crate::errors::{
-    FileAttributeKind, FileError, NzbFromBytesError, NzbFromFileError, NzbParseError, SegmentError,
+    FileAttributeKind, FileError, NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError, SegmentError,
 };
 pub use crate::file::File;
 pub use crate::meta::{Meta, MetaBuilder};
