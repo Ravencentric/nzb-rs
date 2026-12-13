@@ -6,6 +6,18 @@ use std::{
 
 use thiserror::Error;
 
+/// Represents errors that can occur when constructing a [`Segment`](crate::Segment).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SegmentError {
+    /// Indicates that the segment sequence number is zero.
+    #[error("The segment number must be greater than zero.")]
+    ZeroNumber,
+
+    /// Indicates that the segment `Message-ID` is empty or whitespace-only.
+    #[error("The segment Message-ID cannot be empty or whitespace-only.")]
+    EmptyMessageId,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Represents the attributes that can be present in a 'file' element of an NZB document.
 pub enum FileAttributeKind {

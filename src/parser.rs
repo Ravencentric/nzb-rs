@@ -72,7 +72,9 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
                                 continue;
                             };
 
-                            segments.push(Segment::new(size, number, message_id));
+                            if let Ok(seg) = Segment::new(size, number, message_id) {
+                                segments.push(seg);
+                            }
                         }
                     }
                 }
@@ -197,9 +199,9 @@ mod tests {
         assert_eq!(
             files[0].segments(),
             [
-                Segment::new(100, 1, "first@example"),
-                Segment::new(200, 2, "second-a@example"),
-                Segment::new(250, 2, "second-b@example"),
+                Segment::new(100, 1, "first@example").unwrap(),
+                Segment::new(200, 2, "second-a@example").unwrap(),
+                Segment::new(250, 2, "second-b@example").unwrap(),
             ]
         );
     }
