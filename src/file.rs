@@ -1,36 +1,151 @@
+use std::cmp::Ordering;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+
 use jiff::Timestamp;
 
+use crate::errors::FileError;
 use crate::segment::Segment;
 use crate::subject;
 
 /// Represents a single file, consisting of segments that make up a file.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct File {
     poster: String,
     posted_at: Timestamp,
     subject: String,
     groups: Vec<String>,
     segments: Vec<Segment>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    name_span: Option<(usize, usize)>,
+}
+
+impl fmt::Debug for File {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("File")
+            .field("poster", &self.poster)
+            .field("posted_at", &self.posted_at)
+            .field("subject", &self.subject)
+            .field("groups", &self.groups)
+            .field("segments", &self.segments)
+            .finish()
+    }
+}
+
+impl PartialEq for File {
+    fn eq(&self, other: &Self) -> bool {
+        self.poster == other.poster
+            && self.posted_at == other.posted_at
+            && self.subject == other.subject
+            && self.groups == other.groups
+            && self.segments == other.segments
+    }
+}
+
+impl Eq for File {}
+
+impl Hash for File {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.poster.hash(state);
+        self.posted_at.hash(state);
+        self.subject.hash(state);
+        self.groups.hash(state);
+        self.segments.hash(state);
+    }
+}
+
+impl Ord for File {
+    fn cmp(&self, other: &Self) -> Ordering {
+        subject::file_number(&self.subject)
+            .cmp(&subject::file_number(&other.subject))
+            .then_with(|| self.subject.cmp(&other.subject))
+            .then_with(|| self.posted_at.cmp(&other.posted_at))
+            .then_with(|| self.poster.cmp(&other.poster))
+            .then_with(|| self.groups.cmp(&other.groups))
+            .then_with(|| self.segments.cmp(&other.segments))
+    }
+}
+
+impl PartialOrd for File {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for File {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct RawFile {
+            poster: String,
+            posted_at: Timestamp,
+            subject: String,
+            groups: Vec<String>,
+            segments: Vec<Segment>,
+        }
+
+        let raw = RawFile::deserialize(deserializer)?;
+        Self::new(raw.poster, raw.posted_at, raw.subject, raw.groups, raw.segments).map_err(serde::de::Error::custom)
+    }
 }
 
 impl File {
     /// Creates a new [`File`] instance.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FileError::MissingGroups`] if no valid groups are provided,
+    /// or [`FileError::MissingSegments`] if no segments are provided.
     pub fn new(
         poster: impl Into<String>,
         posted_at: Timestamp,
         subject: impl Into<String>,
         groups: impl IntoIterator<Item = impl Into<String>>,
         segments: impl IntoIterator<Item = Segment>,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, FileError> {
+        let mut groups: Vec<String> = groups
+            .into_iter()
+            .filter_map(|group| {
+                let group = group.into();
+                let trimmed = group.trim();
+                if trimmed.is_empty() {
+                    None
+                } else if trimmed.len() == group.len() {
+                    Some(group)
+                } else {
+                    Some(trimmed.to_owned())
+                }
+            })
+            .collect();
+
+        if groups.is_empty() {
+            return Err(FileError::MissingGroups);
+        }
+
+        let mut segments: Vec<Segment> = segments.into_iter().collect();
+        if segments.is_empty() {
+            return Err(FileError::MissingSegments);
+        }
+
+        groups.sort_unstable();
+        groups.dedup();
+        segments.sort_by_key(Segment::number);
+
+        let subject = subject.into();
+        let name_span = subject::file_name_span(&subject);
+
+        Ok(Self {
             poster: poster.into(),
             posted_at,
-            subject: subject.into(),
-            groups: groups.into_iter().map(Into::into).collect(),
-            segments: segments.into_iter().collect(),
-        }
+            subject,
+            groups,
+            segments,
+            name_span,
+        })
     }
 
     /// Poster of the file.
@@ -73,7 +188,7 @@ impl File {
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
-        subject::file_name(&self.subject)
+        self.name_span.map(|(start, end)| &self.subject[start..end])
     }
 
     /// Base name of the file without its extension extracted from the [`File::name`].
@@ -116,5 +231,71 @@ impl File {
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seg(number: u32) -> Segment {
+        Segment::new(100, number, format!("id{number}@example")).unwrap()
+    }
+
+    #[test]
+    fn test_file_validation_and_normalization() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+
+        assert_eq!(
+            File::new("poster", ts, "sub", ["   ", ""], [seg(1)]),
+            Err(FileError::MissingGroups)
+        );
+        assert_eq!(
+            File::new("poster", ts, "sub", ["alt.binaries.test"], []),
+            Err(FileError::MissingSegments)
+        );
+
+        let file = File::new(
+            "",
+            ts,
+            "",
+            [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
+            [seg(2), seg(1)],
+        )
+        .unwrap();
+
+        assert_eq!(file.poster(), "");
+        assert_eq!(file.subject(), "");
+        assert_eq!(file.name(), None);
+        assert_eq!(file.groups(), ["alt.binaries.a", "alt.binaries.b"]);
+        assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn test_file_ord_matches_file_number_then_subject() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let f2 = File::new("a", ts, "[2/10] - \"b.mkv\"", ["g"], [seg(1)]).unwrap();
+        let f10 = File::new("a", ts, "[10/10] - \"a.mkv\"", ["g"], [seg(1)]).unwrap();
+        assert!(f2 < f10);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn test_file_serde_validation_and_cached_name() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let file = File::new("poster", ts, "[1/1] - \"movie.mkv\"", ["g"], [seg(1)]).unwrap();
+
+        let json = serde_json::to_string(&file).unwrap();
+        assert!(!json.contains("name_span"));
+        let roundtripped: File = serde_json::from_str(&json).unwrap();
+        assert_eq!(roundtripped, file);
+        assert_eq!(roundtripped.name(), Some("movie.mkv"));
+
+        let empty_groups = r#"{"poster":"p","posted_at":"2024-01-28T10:38:28Z","subject":"s","groups":[],"segments":[{"number":1,"size":10,"message_id":"a@b"}]}"#;
+        assert!(serde_json::from_str::<File>(empty_groups).is_err());
+
+        let empty_segments =
+            r#"{"poster":"p","posted_at":"2024-01-28T10:38:28Z","subject":"s","groups":["g"],"segments":[]}"#;
+        assert!(serde_json::from_str::<File>(empty_segments).is_err());
     }
 }

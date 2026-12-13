@@ -8,10 +8,11 @@ use std::str::FromStr;
 #[cfg(feature = "gzip")]
 use flate2::read::MultiGzDecoder;
 
-use crate::errors::{NzbFromBytesError, NzbFromFileError, NzbParseError};
+use crate::errors::{NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError};
 use crate::file::File;
 use crate::meta::Meta;
 use crate::parser::parse_files;
+use crate::subject;
 use crate::xml;
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -33,11 +34,29 @@ fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
 }
 
 /// Represents an NZB.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Nzb {
     meta: Meta,
     files: Vec<File>,
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Nzb {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct RawNzb {
+            #[serde(default)]
+            meta: Meta,
+            files: Vec<File>,
+        }
+
+        let raw = RawNzb::deserialize(deserializer)?;
+        Self::new(raw.meta, raw.files).map_err(serde::de::Error::custom)
+    }
 }
 
 impl FromStr for Nzb {
@@ -50,11 +69,38 @@ impl FromStr for Nzb {
         }
         let meta = Meta::parse(&nzb);
         let files = parse_files(&nzb)?;
-        Ok(Self { meta, files })
+        Self::new(meta, files).map_err(|err| match err {
+            NzbError::MissingFiles => NzbParseError::MissingFiles,
+            NzbError::OnlyPar2Files => NzbParseError::OnlyPar2Files,
+        })
     }
 }
 
 impl Nzb {
+    /// Creates a new [`Nzb`] instance.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NzbError::MissingFiles`] if no files are provided, or
+    /// [`NzbError::OnlyPar2Files`] if all provided files are `.par2` files.
+    pub fn new(meta: Meta, files: impl IntoIterator<Item = File>) -> Result<Self, NzbError> {
+        let mut files: Vec<File> = files.into_iter().collect();
+        if files.is_empty() {
+            return Err(NzbError::MissingFiles);
+        }
+
+        if files.iter().all(File::is_par2) {
+            return Err(NzbError::OnlyPar2Files);
+        }
+
+        files.sort_by(|a, b| {
+            let ka = subject::file_number(a.subject());
+            let kb = subject::file_number(b.subject());
+            ka.cmp(&kb).then_with(|| a.subject().cmp(b.subject()))
+        });
+
+        Ok(Self { meta, files })
+    }
     /// Parses a string into an [`Nzb`] instance.
     ///
     /// # Errors
@@ -410,5 +456,23 @@ mod tests {
         let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
         let err = Nzb::from_bytes(&bytes).unwrap_err();
         assert!(matches!(err, NzbFromBytesError::GzipUnsupported));
+    }
+
+    #[test]
+    fn test_nzb_new_validation_and_sorting() {
+        use crate::Segment;
+        use jiff::Timestamp;
+
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let seg = Segment::new(100, 1, "id@example").unwrap();
+        let par2 = File::new("poster", ts, "[2/2] - \"movie.par2\"", ["g"], [seg.clone()]).unwrap();
+        let mkv = File::new("poster", ts, "[1/2] - \"movie.mkv\"", ["g"], [seg]).unwrap();
+
+        assert_eq!(Nzb::new(Meta::new(), []), Err(NzbError::MissingFiles));
+        assert_eq!(Nzb::new(Meta::new(), [par2.clone()]), Err(NzbError::OnlyPar2Files));
+
+        let nzb = Nzb::new(Meta::new(), [par2, mkv]).unwrap();
+        assert_eq!(nzb.files()[0].name(), Some("movie.mkv"));
+        assert_eq!(nzb.files()[1].name(), Some("movie.par2"));
     }
 }

@@ -6,6 +6,45 @@ use std::{
 
 use thiserror::Error;
 
+/// Represents errors that can occur when constructing a [`Segment`](crate::Segment).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SegmentError {
+    /// Indicates that the segment sequence number is zero.
+    #[error("The segment number must be greater than zero.")]
+    ZeroNumber,
+
+    /// Indicates that the segment `Message-ID` is empty or whitespace-only.
+    #[error("The segment Message-ID cannot be empty or whitespace-only.")]
+    EmptyMessageId,
+}
+
+/// Represents errors that can occur when constructing a [`File`](crate::File).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FileError {
+    /// Indicates that no valid Usenet groups were provided.
+    #[error("A file must belong to at least one valid Usenet group.")]
+    MissingGroups,
+
+    /// Indicates that no segments were provided.
+    #[error("A file must contain at least one segment.")]
+    MissingSegments,
+}
+
+/// Represents errors that can occur when constructing an [`Nzb`](crate::Nzb).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NzbError {
+    /// Indicates that no files were provided.
+    #[error("An NZB must contain at least one file.")]
+    MissingFiles,
+
+    /// Indicates that all provided files are `.par2` files.
+    #[error(
+        "An NZB cannot contain only `.par2` files. \
+        It must include at least one non-`.par2` file."
+    )]
+    OnlyPar2Files,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Represents the attributes that can be present in a 'file' element of an NZB document.
 pub enum FileAttributeKind {

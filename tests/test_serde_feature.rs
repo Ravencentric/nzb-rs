@@ -34,3 +34,21 @@ fn test_valid_nzb_with_one_missing_segment(#[case] nzb_file: PathBuf) {
     let nzb = serde_json::from_str(&serialized).unwrap();
     assert_eq!(original, nzb);
 }
+
+#[test]
+fn test_serde_rejects_invalid_nzb() {
+    assert!(serde_json::from_str::<Nzb>(r#"{"files": []}"#).is_err());
+
+    let only_par2 = r#"{
+        "files": [
+            {
+                "poster": "poster",
+                "posted_at": "2024-01-28T10:38:28Z",
+                "subject": "\"movie.par2\"",
+                "groups": ["alt.binaries.test"],
+                "segments": [{"number": 1, "size": 100, "message_id": "id@example"}]
+            }
+        ]
+    }"#;
+    assert!(serde_json::from_str::<Nzb>(only_par2).is_err());
+}

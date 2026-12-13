@@ -1,8 +1,7 @@
 use jiff::Timestamp;
 use roxmltree::Document;
 
-use crate::errors::{FileAttributeKind, NzbParseError};
-use crate::subject;
+use crate::errors::{FileAttributeKind, FileError, NzbParseError};
 use crate::{File, Segment};
 
 /// Parse all `<file>` elements from an NZB Document.
@@ -49,30 +48,30 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             match child.tag_name().name() {
                 "groups" => {
                     for group in child.children().filter(|n| n.has_tag_name("group")) {
-                        if let Some(text) = group.text().map(str::trim).filter(|t| !t.is_empty()) {
-                            groups.push(text.to_owned());
+                        if let Some(text) = group.text() {
+                            groups.push(text);
                         }
                     }
                 }
 
                 "segments" => {
                     for segment in child.children().filter(|n| n.has_tag_name("segment")) {
-                        // Message-ID text is required and must be non-empty.
-                        if let Some(message_id) = segment.text().map(str::trim).filter(|t| !t.is_empty()) {
-                            // Article size is typically ~700KB and safely fits in u32.
-                            let Some(size) = segment.attribute("bytes").and_then(|bytes| bytes.parse::<u32>().ok())
-                            else {
-                                continue;
-                            };
-                            let Some(number) = segment
-                                .attribute("number")
-                                .and_then(|number| number.parse::<u32>().ok())
-                                .filter(|&number| number > 0)
-                            else {
-                                continue;
-                            };
+                        let Some(message_id) = segment.text() else {
+                            continue;
+                        };
+                        // Article size is typically ~700KB and safely fits in u32.
+                        let Some(size) = segment.attribute("bytes").and_then(|bytes| bytes.parse::<u32>().ok()) else {
+                            continue;
+                        };
+                        let Some(number) = segment
+                            .attribute("number")
+                            .and_then(|number| number.parse::<u32>().ok())
+                        else {
+                            continue;
+                        };
 
-                            segments.push(Segment::new(size, number, message_id));
+                        if let Ok(seg) = Segment::new(size, number, message_id) {
+                            segments.push(seg);
                         }
                     }
                 }
@@ -80,39 +79,12 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             }
         }
 
-        // A file must belong to at least one group.
-        if groups.is_empty() {
-            return Err(NzbParseError::MissingGroups { index });
-        }
-
-        // A file must contain at least one valid segment.
-        if segments.is_empty() {
-            return Err(NzbParseError::MissingSegments { index });
-        }
-
-        // Sort for consistency
-        groups.sort_unstable();
-        groups.dedup();
-        segments.sort_by_key(Segment::number);
-
-        files.push(File::new(poster, posted_at, subject, groups, segments));
+        let file = File::new(poster, posted_at, subject, groups, segments).map_err(|err| match err {
+            FileError::MissingGroups => NzbParseError::MissingGroups { index },
+            FileError::MissingSegments => NzbParseError::MissingSegments { index },
+        })?;
+        files.push(file);
     }
-
-    // The NZB must contain at least one <file>.
-    if files.is_empty() {
-        return Err(NzbParseError::MissingFiles);
-    }
-
-    // Reject NZBs that contain only PAR2 repair files.
-    if files.iter().all(File::is_par2) {
-        return Err(NzbParseError::OnlyPar2Files);
-    }
-
-    files.sort_by(|a, b| {
-        let ka = subject::file_number(a.subject());
-        let kb = subject::file_number(b.subject());
-        ka.cmp(&kb).then_with(|| a.subject().cmp(b.subject()))
-    });
 
     Ok(files)
 }
@@ -197,9 +169,9 @@ mod tests {
         assert_eq!(
             files[0].segments(),
             [
-                Segment::new(100, 1, "first@example"),
-                Segment::new(200, 2, "second-a@example"),
-                Segment::new(250, 2, "second-b@example"),
+                Segment::new(100, 1, "first@example").unwrap(),
+                Segment::new(200, 2, "second-a@example").unwrap(),
+                Segment::new(250, 2, "second-b@example").unwrap(),
             ]
         );
     }
