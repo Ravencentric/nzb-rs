@@ -79,7 +79,6 @@ impl From<roxmltree::Error> for ParseNzbError {
 
 /// Represents errors that can occur when parsing an NZB from raw bytes.
 #[derive(Error, Debug)]
-#[non_exhaustive]
 pub enum NzbFromBytesError {
     /// Indicates that the input bytes are not valid UTF-8.
     #[error("The NZB input is not valid UTF-8 and could not be decoded: {0}")]
@@ -110,7 +109,6 @@ pub enum NzbFromBytesError {
 
 /// Represents errors that can occur when loading and parsing an NZB from a file path.
 #[derive(Error, Debug)]
-#[non_exhaustive]
 pub enum NzbFromFileError {
     /// Indicates an I/O error while reading the NZB file.
     #[error("The NZB file '{}' could not be read: {source}", path.display())]
