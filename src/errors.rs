@@ -77,40 +77,43 @@ impl From<roxmltree::Error> for ParseNzbError {
     }
 }
 
-/// Errors that can occur when parsing an NZB from raw bytes.
+/// Represents errors that can occur when parsing an NZB from raw bytes.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum NzbFromBytesError {
-    /// Input bytes are not valid UTF-8.
-    #[error("Input is not valid UTF-8: {0}")]
+    /// Indicates that the input bytes are not valid UTF-8.
+    #[error("The NZB input is not valid UTF-8 and could not be decoded: {0}")]
     Utf8(#[from] Utf8Error),
 
-    /// Gzip decompression failed.
-    #[error("Gzip decompression error: {0}")]
+    /// Indicates that Gzip decompression of the input failed.
+    #[error("The Gzip-compressed NZB input could not be decompressed: {0}")]
     Gzip(#[source] io::Error),
 
-    /// Input is gzip-compressed, but the `gzip` crate feature is disabled.
-    #[error("Input is gzip-compressed, but the `gzip` feature is not enabled.")]
+    /// Indicates that the input is Gzip-compressed, but the `gzip` feature is disabled.
+    #[error(
+        "The NZB input is Gzip-compressed, but the `gzip` feature is not enabled. \
+        Enable the `gzip` feature to parse compressed NZBs."
+    )]
     GzipUnsupported,
 
-    /// Gzip-decompressed input exceeded the maximum allowed size.
-    #[error("Decompressed input exceeds the {limit} byte limit.")]
+    /// Indicates that the Gzip-decompressed input exceeded the maximum allowed size.
+    #[error("The decompressed NZB input exceeds the maximum allowed size of {limit} bytes.")]
     DecompressedSizeLimit {
         /// The maximum allowed decompressed size in bytes.
         limit: usize,
     },
 
-    /// NZB XML or structural parsing failed.
-    #[error("NZB parsing error: {0}")]
+    /// Indicates that the NZB document could not be parsed.
+    #[error("The NZB document could not be parsed: {0}")]
     Parse(#[from] ParseNzbError),
 }
 
-/// Errors that can occur when loading and parsing an NZB from a file path.
+/// Represents errors that can occur when loading and parsing an NZB from a file path.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum NzbFromFileError {
-    /// Reading the file failed.
-    #[error("I/O error while reading file '{}': {source}", path.display())]
+    /// Indicates an I/O error while reading the NZB file.
+    #[error("The NZB file '{}' could not be read: {source}", path.display())]
     Io {
         /// The path to the file that was being accessed.
         path: PathBuf,
@@ -119,8 +122,11 @@ pub enum NzbFromFileError {
         source: io::Error,
     },
 
-    /// File contents are not valid UTF-8.
-    #[error("File '{}' is not valid UTF-8: {source}", path.display())]
+    /// Indicates that the file contents are not valid UTF-8.
+    #[error(
+        "The NZB file '{}' is not valid UTF-8 and could not be decoded: {source}",
+        path.display()
+    )]
     Utf8 {
         /// The path to the file.
         path: PathBuf,
@@ -129,25 +135,35 @@ pub enum NzbFromFileError {
         source: Utf8Error,
     },
 
-    /// Gzip decompression of the file failed.
-    #[error("Gzip decompression error for file '{}': {source}", path.display())]
+    /// Indicates that Gzip decompression of the file failed.
+    #[error(
+        "The Gzip-compressed NZB file '{}' could not be decompressed: {source}",
+        path.display()
+    )]
     Gzip {
         /// The path to the file.
         path: PathBuf,
-        /// The underlying I/O error reported during gzip decompression.
+        /// The underlying I/O error reported during Gzip decompression.
         #[source]
         source: io::Error,
     },
 
-    /// The file is gzip-compressed, but the `gzip` crate feature is disabled.
-    #[error("File '{}' is gzip-compressed, but the `gzip` feature is not enabled.", path.display())]
+    /// Indicates that the file is Gzip-compressed, but the `gzip` feature is disabled.
+    #[error(
+        "The NZB file '{}' is Gzip-compressed, but the `gzip` feature is not enabled. \
+        Enable the `gzip` feature to parse compressed NZBs.",
+        path.display()
+    )]
     GzipUnsupported {
         /// The path to the file.
         path: PathBuf,
     },
 
-    /// Gzip-decompressed file contents exceeded the maximum allowed size.
-    #[error("Decompressed file '{}' exceeds the {limit} byte limit.", path.display())]
+    /// Indicates that the Gzip-decompressed file contents exceeded the maximum allowed size.
+    #[error(
+        "The decompressed NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
+        path.display()
+    )]
     DecompressedSizeLimit {
         /// The path to the file.
         path: PathBuf,
@@ -155,8 +171,8 @@ pub enum NzbFromFileError {
         limit: usize,
     },
 
-    /// NZB XML or structural parsing failed.
-    #[error("NZB parsing error for file '{}': {source}", path.display())]
+    /// Indicates that the NZB file could not be parsed.
+    #[error("The NZB file '{}' could not be parsed: {source}", path.display())]
     Parse {
         /// The path to the file.
         path: PathBuf,
