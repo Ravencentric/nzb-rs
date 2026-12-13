@@ -18,7 +18,7 @@ pub struct File {
     groups: Vec<String>,
     segments: Vec<Segment>,
     #[cfg_attr(feature = "serde", serde(skip))]
-    name_span: Option<(usize, usize)>,
+    name: Option<(usize, usize)>,
 }
 
 impl fmt::Debug for File {
@@ -136,7 +136,7 @@ impl File {
         segments.sort_by_key(Segment::number);
 
         let subject = subject.into();
-        let name_span = subject::file_name_span(&subject);
+        let name = subject::file_name_span(&subject);
 
         Ok(Self {
             poster: poster.into(),
@@ -144,7 +144,7 @@ impl File {
             subject,
             groups,
             segments,
-            name_span,
+            name,
         })
     }
 
@@ -188,7 +188,7 @@ impl File {
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
-        self.name_span.map(|(start, end)| &self.subject[start..end])
+        self.name.map(|(start, end)| &self.subject[start..end])
     }
 
     /// Base name of the file without its extension extracted from the [`File::name`].
@@ -286,7 +286,7 @@ mod tests {
         let file = File::new("poster", ts, "[1/1] - \"movie.mkv\"", ["g"], [seg(1)]).unwrap();
 
         let json = serde_json::to_string(&file).unwrap();
-        assert!(!json.contains("name_span"));
+        assert!(!json.contains("\"name\""));
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
         assert_eq!(roundtripped.name(), Some("movie.mkv"));
