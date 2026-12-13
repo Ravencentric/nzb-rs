@@ -1,16 +1,35 @@
 use std::collections::BTreeSet;
 use std::fs;
+#[cfg(feature = "gzip")]
 use std::io::Read;
 use std::path::Path;
 use std::str::FromStr;
 
-use flate2::read::GzDecoder;
+#[cfg(feature = "gzip")]
+use flate2::read::MultiGzDecoder;
 
-use crate::errors::{ParseNzbError, ParseNzbFileError};
+use crate::errors::{NzbFromBytesError, NzbFromFileError, ParseNzbError};
 use crate::file::File;
 use crate::meta::Meta;
 use crate::parser::parse_files;
 use crate::xml;
+
+const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+const MAX_DECOMPRESSED_SIZE: usize = 512 * 1024 * 1024;
+
+#[cfg(feature = "gzip")]
+fn decompress_gzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
+    let cap = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
+    let mut decoder = MultiGzDecoder::new(bytes).take(cap);
+    let mut decompressed = Vec::with_capacity(bytes.len().min(limit));
+    decoder
+        .read_to_end(&mut decompressed)
+        .map_err(NzbFromBytesError::Gzip)?;
+    if decompressed.len() > limit {
+        return Err(NzbFromBytesError::DecompressedSizeLimit { limit });
+    }
+    Ok(decompressed)
+}
 
 /// Represents an NZB.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,43 +91,85 @@ impl Nzb {
         nzb.as_ref().parse()
     }
 
-    /// Parse a file into an [`Nzb`] instance.
-    /// Handles both regular and gzipped NZB files.
+    fn from_bytes_with_limit(bytes: &[u8], limit: usize) -> Result<Self, NzbFromBytesError> {
+        if bytes.starts_with(&GZIP_MAGIC) {
+            #[cfg(feature = "gzip")]
+            {
+                let decompressed = decompress_gzip(bytes, limit)?;
+                let xml = std::str::from_utf8(&decompressed)?;
+                return Ok(Self::parse(xml)?);
+            }
+            #[cfg(not(feature = "gzip"))]
+            {
+                let _ = limit;
+                return Err(NzbFromBytesError::GzipUnsupported);
+            }
+        }
+
+        let xml = std::str::from_utf8(bytes)?;
+        Ok(Self::parse(xml)?)
+    }
+
+    /// Parses raw UTF-8 or gzip-compressed bytes into an [`Nzb`] instance.
+    ///
+    /// Gzip-compressed input is detected automatically and decompressed when
+    /// the default `gzip` feature is enabled. Decompressed output is capped at
+    /// 512 MiB to guard against decompression bombs.
     ///
     /// # Errors
     ///
-    /// This function returns a [`ParseNzbFileError`] in the following cases:
-    /// - If the file cannot be read.
-    /// - If the contents of the file are malformed and cannot be parsed.
+    /// Returns [`NzbFromBytesError`] if decompression fails, gzip support is
+    /// disabled for compressed input, the decompressed size limit is exceeded,
+    /// the input is not valid UTF-8, or the NZB is invalid.
     ///
     /// # Example
     ///
     /// ```rust
-    /// use nzb_rs::{Nzb, ParseNzbFileError};
+    /// use nzb_rs::{Nzb, NzbFromBytesError};
     ///
-    /// fn main() -> Result<(), ParseNzbFileError> {
-    ///     let nzb = Nzb::parse_file("tests/nzbs/big_buck_bunny.nzb")?;
+    /// fn main() -> Result<(), NzbFromBytesError> {
+    ///     let bytes = std::fs::read("tests/nzbs/big_buck_bunny.nzb").unwrap();
+    ///     let nzb = Nzb::from_bytes(&bytes)?;
+    ///     assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     Ok(())
+    /// }
+    /// ```
+    pub fn from_bytes(bytes: impl AsRef<[u8]>) -> Result<Self, NzbFromBytesError> {
+        Self::from_bytes_with_limit(bytes.as_ref(), MAX_DECOMPRESSED_SIZE)
+    }
+
+    /// Reads and parses a file into an [`Nzb`] instance.
+    ///
+    /// Supports both uncompressed and gzip-compressed NZB files (gzip requires
+    /// the default `gzip` feature), detected from the file contents rather than
+    /// the file extension.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NzbFromFileError`] if the file cannot be read, decompression
+    /// fails, gzip support is disabled for a compressed file, the decompressed
+    /// size limit is exceeded, the contents are not valid UTF-8, or the NZB is
+    /// invalid.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use nzb_rs::{Nzb, NzbFromFileError};
+    ///
+    /// fn main() -> Result<(), NzbFromFileError> {
+    ///     let nzb = Nzb::from_file("tests/nzbs/big_buck_bunny.nzb")?;
     ///     println!("{:#?}", nzb);
     ///     assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
-    pub fn parse_file(nzb: impl AsRef<Path>) -> Result<Self, ParseNzbFileError> {
-        let file = nzb.as_ref();
-
-        let content = if file.extension().is_some_and(|f| f.eq_ignore_ascii_case("gz")) {
-            let gzipped = fs::read(file).map_err(|source| ParseNzbFileError::from_gzip_err(source, file))?;
-            let mut decoder = GzDecoder::new(&gzipped[..]);
-            let mut content = String::with_capacity(gzipped.len());
-            decoder
-                .read_to_string(&mut content)
-                .map_err(|source| ParseNzbFileError::from_gzip_err(source, file))?;
-            content
-        } else {
-            fs::read_to_string(file).map_err(|source| ParseNzbFileError::from_io_err(source, file))?
-        };
-
-        Ok(Self::parse(content)?)
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, NzbFromFileError> {
+        let path = path.as_ref();
+        let bytes = fs::read(path).map_err(|source| NzbFromFileError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Self::from_bytes(&bytes).map_err(|err| NzbFromFileError::from_bytes_error(err, path.to_path_buf()))
     }
 
     /// Optional creator-definable metadata for the contents of the NZB.
@@ -280,5 +341,74 @@ mod tests {
 
         assert_eq!(nzb.size(), 0);
         assert_eq!(nzb.par2_percentage(), 0.0);
+    }
+
+    #[test]
+    fn test_from_bytes_plain_utf8() {
+        let bytes = fs::read("tests/nzbs/spec_example.nzb").unwrap();
+        let nzb = Nzb::from_bytes(&bytes).unwrap();
+        assert_eq!(nzb.file().name(), Some("abc-mr2a.r01"));
+    }
+
+    #[test]
+    fn test_from_bytes_invalid_utf8() {
+        let err = Nzb::from_bytes([0xff, 0xfe]).unwrap_err();
+        assert!(matches!(err, NzbFromBytesError::Utf8(_)));
+    }
+
+    #[cfg(feature = "gzip")]
+    #[test]
+    fn test_from_bytes_gzip() {
+        let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
+        let nzb = Nzb::from_bytes(&bytes).unwrap();
+        assert_eq!(nzb.file().name(), Some("abc-mr2a.r01"));
+    }
+
+    #[cfg(feature = "gzip")]
+    #[test]
+    fn test_from_bytes_corrupt_gzip() {
+        let corrupt = [0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xff, 0xff];
+        let err = Nzb::from_bytes(corrupt).unwrap_err();
+        assert!(matches!(err, NzbFromBytesError::Gzip(_)));
+    }
+
+    #[cfg(feature = "gzip")]
+    #[test]
+    fn test_from_bytes_gzip_invalid_utf8() {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(&[0xff, 0xfe, 0xfd]).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let err = Nzb::from_bytes(&compressed).unwrap_err();
+        assert!(matches!(err, NzbFromBytesError::Utf8(_)));
+    }
+
+    #[cfg(feature = "gzip")]
+    #[test]
+    fn test_from_bytes_gzip_decompressed_size_limit() {
+        use std::io::Write;
+        let xml = fs::read("tests/nzbs/spec_example.nzb").unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(&xml).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let exact = Nzb::from_bytes_with_limit(&compressed, xml.len());
+        assert!(exact.is_ok());
+
+        let too_small = xml.len() - 1;
+        let err = Nzb::from_bytes_with_limit(&compressed, too_small).unwrap_err();
+        assert!(matches!(
+            err,
+            NzbFromBytesError::DecompressedSizeLimit { limit } if limit == too_small
+        ));
+    }
+
+    #[cfg(not(feature = "gzip"))]
+    #[test]
+    fn test_from_bytes_gzip_unsupported() {
+        let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
+        let err = Nzb::from_bytes(&bytes).unwrap_err();
+        assert!(matches!(err, NzbFromBytesError::GzipUnsupported));
     }
 }

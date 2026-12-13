@@ -9,7 +9,7 @@ mod segment;
 mod subject;
 mod xml;
 
-pub use crate::errors::{FileAttributeKind, ParseNzbError, ParseNzbFileError};
+pub use crate::errors::{FileAttributeKind, NzbFromBytesError, NzbFromFileError, ParseNzbError};
 pub use crate::file::File;
 pub use crate::meta::Meta;
 pub use crate::nzb::Nzb;

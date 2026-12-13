@@ -14,9 +14,9 @@ fn get_file(name: &str) -> PathBuf {
 
 #[rstest]
 #[case::spec_example_nzb(get_file("spec_example.nzb"))]
-#[case::spec_example_nzb_gz(get_file("spec_example.nzb.gz"))]
+#[cfg_attr(feature = "gzip", case::spec_example_nzb_gz(get_file("spec_example.nzb.gz")))]
 fn test_spec_example(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::parse_file(nzb_file).unwrap();
+    let nzb = Nzb::from_file(nzb_file).unwrap();
     assert_eq!(nzb.meta().title(), Some("Your File!"));
     assert_eq!(nzb.meta().passwords(), vec!["secret"]);
     assert_eq!(nzb.meta().tags(), vec!["HD"]);
@@ -51,9 +51,9 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
 
 #[rstest]
 #[case::big_buck_bunny_nzb(get_file("big_buck_bunny.nzb"))]
-#[case::big_buck_bunny_nzb_gz(get_file("big_buck_bunny.nzb.gz"))]
+#[cfg_attr(feature = "gzip", case::big_buck_bunny_nzb_gz(get_file("big_buck_bunny.nzb.gz")))]
 fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::parse_file(nzb_file).unwrap();
+    let nzb = Nzb::from_file(nzb_file).unwrap();
     assert_eq!(nzb.meta().title(), None);
     assert!(nzb.meta().passwords().is_empty());
     assert!(nzb.meta().tags().is_empty());
@@ -149,9 +149,12 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
 
 #[rstest]
 #[case::valid_nzb_with_bad_segments(get_file("valid_nzb_with_bad_segments.nzb"))]
-#[case::valid_nzb_with_bad_segments_gz(get_file("valid_nzb_with_bad_segments.nzb.gz"))]
+#[cfg_attr(
+    feature = "gzip",
+    case::valid_nzb_with_bad_segments_gz(get_file("valid_nzb_with_bad_segments.nzb.gz"))
+)]
 fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::parse_file(nzb_file).unwrap();
+    let nzb = Nzb::from_file(nzb_file).unwrap();
 
     assert_eq!(nzb.meta().title(), None);
     assert!(nzb.meta().passwords().is_empty());
@@ -299,7 +302,7 @@ fn test_subsplease_nagataro_subject_with_no_quotes() {
 #[test]
 fn test_bad_subject() {
     let file = get_file("bad_subject.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert_eq!(nzb.file().name(), None);
     assert_eq!(nzb.file().stem(), None);
@@ -314,7 +317,7 @@ fn test_bad_subject() {
 #[test]
 fn test_non_standard_meta() {
     let file = get_file("non_standard_meta.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert_eq!(nzb.meta().title(), None);
     assert_eq!(nzb.meta().category(), None);
@@ -325,7 +328,7 @@ fn test_non_standard_meta() {
 #[test]
 fn test_no_meta() {
     let file = get_file("no_meta.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert_eq!(nzb.meta().title(), None);
     assert_eq!(nzb.meta().category(), None);
@@ -336,7 +339,7 @@ fn test_no_meta() {
 #[test]
 fn test_single_meta() {
     let file = get_file("single_meta.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert_eq!(nzb.meta().title(), Some("title"));
     assert_eq!(nzb.meta().category(), None);
@@ -347,7 +350,7 @@ fn test_single_meta() {
 #[test]
 fn test_nzb_with_no_head() {
     let file = get_file("nzb_with_no_head.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert_eq!(nzb.meta().title(), None);
     assert_eq!(nzb.meta().category(), None);
@@ -358,7 +361,7 @@ fn test_nzb_with_no_head() {
 #[test]
 fn test_one_rar_file() {
     let file = get_file("one_rar_file.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert!(nzb.has_rar());
     assert!(!nzb.is_rar());
@@ -368,7 +371,7 @@ fn test_one_rar_file() {
 #[test]
 fn test_multi_rar() {
     let file = get_file("multi_rar.nzb");
-    let nzb = Nzb::parse_file(file).unwrap();
+    let nzb = Nzb::from_file(file).unwrap();
 
     assert!(nzb.has_rar());
     assert!(nzb.is_rar());
