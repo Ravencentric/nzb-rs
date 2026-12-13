@@ -15,10 +15,11 @@ use crate::parser::parse_files;
 use crate::xml;
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+#[cfg(feature = "gzip")]
 const MAX_DECOMPRESSED_SIZE: usize = 512 * 1024 * 1024;
 
 #[cfg(feature = "gzip")]
-fn decompress_gzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
+fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
     let cap = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
     let mut decoder = MultiGzDecoder::new(bytes).take(cap);
     let mut decompressed = Vec::with_capacity(bytes.len().min(limit));
@@ -91,25 +92,6 @@ impl Nzb {
         nzb.as_ref().parse()
     }
 
-    fn from_bytes_with_limit(bytes: &[u8], limit: usize) -> Result<Self, NzbFromBytesError> {
-        if bytes.starts_with(&GZIP_MAGIC) {
-            #[cfg(feature = "gzip")]
-            {
-                let decompressed = decompress_gzip(bytes, limit)?;
-                let xml = std::str::from_utf8(&decompressed)?;
-                return Ok(Self::parse(xml)?);
-            }
-            #[cfg(not(feature = "gzip"))]
-            {
-                let _ = limit;
-                return Err(NzbFromBytesError::GzipUnsupported);
-            }
-        }
-
-        let xml = std::str::from_utf8(bytes)?;
-        Ok(Self::parse(xml)?)
-    }
-
     /// Parses raw UTF-8 or gzip-compressed bytes into an [`Nzb`] instance.
     ///
     /// Gzip-compressed input is detected automatically and decompressed when
@@ -135,7 +117,22 @@ impl Nzb {
     /// }
     /// ```
     pub fn from_bytes(bytes: impl AsRef<[u8]>) -> Result<Self, NzbFromBytesError> {
-        Self::from_bytes_with_limit(bytes.as_ref(), MAX_DECOMPRESSED_SIZE)
+        let bytes = bytes.as_ref();
+        if bytes.starts_with(&GZIP_MAGIC) {
+            #[cfg(feature = "gzip")]
+            {
+                let decompressed = ungzip(bytes, MAX_DECOMPRESSED_SIZE)?;
+                let xml = std::str::from_utf8(&decompressed)?;
+                return Ok(Self::parse(xml)?);
+            }
+            #[cfg(not(feature = "gzip"))]
+            {
+                return Err(NzbFromBytesError::GzipUnsupported);
+            }
+        }
+
+        let xml = std::str::from_utf8(bytes)?;
+        Ok(Self::parse(xml)?)
     }
 
     /// Reads and parses a file into an [`Nzb`] instance.
@@ -386,18 +383,18 @@ mod tests {
 
     #[cfg(feature = "gzip")]
     #[test]
-    fn test_from_bytes_gzip_decompressed_size_limit() {
+    fn test_ungzip_decompressed_size_limit() {
         use std::io::Write;
         let xml = fs::read("tests/nzbs/spec_example.nzb").unwrap();
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         encoder.write_all(&xml).unwrap();
         let compressed = encoder.finish().unwrap();
 
-        let exact = Nzb::from_bytes_with_limit(&compressed, xml.len());
-        assert!(exact.is_ok());
+        let exact = ungzip(&compressed, xml.len()).unwrap();
+        assert_eq!(exact, xml);
 
         let too_small = xml.len() - 1;
-        let err = Nzb::from_bytes_with_limit(&compressed, too_small).unwrap_err();
+        let err = ungzip(&compressed, too_small).unwrap_err();
         assert!(matches!(
             err,
             NzbFromBytesError::DecompressedSizeLimit { limit } if limit == too_small
