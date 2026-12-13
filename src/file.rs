@@ -1,6 +1,5 @@
 use std::cmp::Ordering;
 use std::fmt;
-use std::hash::{Hash, Hasher};
 
 use jiff::Timestamp;
 
@@ -9,7 +8,7 @@ use crate::segment::Segment;
 use crate::subject;
 
 /// Represents a single file, consisting of segments that make up a file.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct File {
     poster: String,
@@ -30,28 +29,6 @@ impl fmt::Debug for File {
             .field("groups", &self.groups)
             .field("segments", &self.segments)
             .finish()
-    }
-}
-
-impl PartialEq for File {
-    fn eq(&self, other: &Self) -> bool {
-        self.poster == other.poster
-            && self.posted_at == other.posted_at
-            && self.subject == other.subject
-            && self.groups == other.groups
-            && self.segments == other.segments
-    }
-}
-
-impl Eq for File {}
-
-impl Hash for File {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.poster.hash(state);
-        self.posted_at.hash(state);
-        self.subject.hash(state);
-        self.groups.hash(state);
-        self.segments.hash(state);
     }
 }
 
