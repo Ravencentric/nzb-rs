@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::segment::Segment;
 use crate::subject;
@@ -8,7 +8,7 @@ use crate::subject;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct File {
     poster: String,
-    posted_at: DateTime<Utc>,
+    posted_at: Timestamp,
     subject: String,
     groups: Vec<String>,
     segments: Vec<Segment>,
@@ -19,14 +19,14 @@ impl File {
     #[must_use]
     pub fn new(
         poster: impl Into<String>,
-        posted_at: impl Into<DateTime<Utc>>,
+        posted_at: Timestamp,
         subject: impl Into<String>,
         groups: impl IntoIterator<Item = impl Into<String>>,
         segments: impl IntoIterator<Item = Segment>,
     ) -> Self {
         Self {
             poster: poster.into(),
-            posted_at: posted_at.into(),
+            posted_at,
             subject: subject.into(),
             groups: groups.into_iter().map(Into::into).collect(),
             segments: segments.into_iter().collect(),
@@ -41,8 +41,8 @@ impl File {
 
     /// Date and time the file was posted, in UTC.
     #[must_use]
-    pub fn posted_at(&self) -> &DateTime<Utc> {
-        &self.posted_at
+    pub fn posted_at(&self) -> Timestamp {
+        self.posted_at
     }
 
     /// Subject associated with the file.

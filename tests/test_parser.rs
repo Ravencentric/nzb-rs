@@ -1,6 +1,6 @@
 use std::{path::PathBuf, vec};
 
-use chrono::DateTime;
+use jiff::Timestamp;
 use nzb_rs::{File, Nzb, Segment};
 use rstest::rstest;
 
@@ -33,10 +33,7 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert!(nzb.has_extension("r01"));
     assert!(nzb.has_extension(".R01"));
     assert!(!nzb.has_extension("..r01"));
-    assert_eq!(
-        nzb.file().posted_at(),
-        &DateTime::from_timestamp(1071674882, 0).unwrap()
-    );
+    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1071674882).unwrap());
     assert_eq!(nzb.size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
     assert_eq!(
@@ -76,10 +73,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
     assert!(nzb.has_extension("mkv"));
     assert!(nzb.has_extension(".MKv"));
     assert!(!nzb.has_extension("..MKv"));
-    assert_eq!(
-        nzb.file().posted_at(),
-        &DateTime::from_timestamp(1706440708, 0).unwrap()
-    );
+    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1706440708).unwrap());
 
     assert_eq!(
         nzb.files().iter().map(|f| f.subject()).collect::<Vec<_>>(),
@@ -120,7 +114,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
         nzb.file(),
         &File::new(
             "John <nzb@nowhere.example>",
-            DateTime::from_timestamp(1706440708, 0).unwrap(),
+            Timestamp::from_second(1706440708).unwrap(),
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             vec!["alt.binaries.boneless"],
             vec![
@@ -178,10 +172,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     assert!(nzb.has_extension("mkv"));
     assert!(nzb.has_extension(".MKv"));
     assert!(!nzb.has_extension("..MKv"));
-    assert_eq!(
-        nzb.file().posted_at(),
-        &DateTime::from_timestamp(1706440708, 0).unwrap()
-    );
+    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1706440708).unwrap());
 
     assert_eq!(
         nzb.par2_files().map(|f| f.subject()).collect::<Vec<_>>(),
@@ -211,7 +202,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
         nzb.file(),
         &File::new(
             "John <nzb@nowhere.example>",
-            DateTime::from_timestamp(1706440708, 0).unwrap(),
+            Timestamp::from_second(1706440708).unwrap(),
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             vec!["alt.binaries.boneless"],
             vec![
