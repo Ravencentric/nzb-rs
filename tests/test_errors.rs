@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nzb_rs::{FileAttributeKind, Nzb, NzbFromFileError, ParseNzbError};
+use nzb_rs::{FileAttributeKind, Nzb, NzbFromFileError, NzbParseError};
 
 fn get_file(name: &str) -> PathBuf {
     PathBuf::new()
@@ -39,7 +39,7 @@ fn test_invalid_xml() {
     assert!(nzb.is_err());
     assert_eq!(
         nzb.unwrap_err(),
-        ParseNzbError::XmlSyntax("the root node was opened but never closed".to_string())
+        NzbParseError::XmlSyntax("the root node was opened but never closed".to_string())
     )
 }
 
@@ -63,7 +63,7 @@ fn test_valid_xml_but_invalid_nzb() {
 
     let nzb = Nzb::parse(valid_xml_but_invalid_nzb);
     assert!(nzb.is_err());
-    assert_eq!(nzb.unwrap_err(), ParseNzbError::SegmentsElement)
+    assert_eq!(nzb.unwrap_err(), NzbParseError::MissingSegments { index: 0 })
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn test_malformed_files() {
     match error {
         NzbFromFileError::Parse { path, source } => {
             assert_eq!(path, file);
-            assert_eq!(source, ParseNzbError::FileElement);
+            assert_eq!(source, NzbParseError::MissingFiles);
         }
         _ => panic!("expected Parse error, got {error:?}"),
     }
@@ -96,7 +96,7 @@ fn test_malformed_files2() {
     match error {
         NzbFromFileError::Parse { path, source } => {
             assert_eq!(path, file);
-            assert_eq!(source, ParseNzbError::GroupsElement);
+            assert_eq!(source, NzbParseError::MissingGroups { index: 0 });
         }
         _ => panic!("expected Parse error, got {error:?}"),
     }
@@ -114,7 +114,7 @@ fn test_malformed_groups() {
     match error {
         NzbFromFileError::Parse { path, source } => {
             assert_eq!(path, file);
-            assert_eq!(source, ParseNzbError::GroupsElement);
+            assert_eq!(source, NzbParseError::MissingGroups { index: 0 });
         }
         _ => panic!("expected Parse error, got {error:?}"),
     }
@@ -132,7 +132,7 @@ fn test_malformed_segments() {
     match error {
         NzbFromFileError::Parse { path, source } => {
             assert_eq!(path, file);
-            assert_eq!(source, ParseNzbError::SegmentsElement);
+            assert_eq!(source, NzbParseError::MissingSegments { index: 0 });
         }
         _ => panic!("expected Parse error, got {error:?}"),
     }
@@ -231,7 +231,10 @@ fn test_file_with_missing_poster() {
     let nzb = Nzb::parse(no_poster);
     assert_eq!(
         nzb.unwrap_err(),
-        ParseNzbError::FileAttribute(FileAttributeKind::Poster)
+        NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Poster,
+            index: 0,
+        }
     );
 }
 
@@ -261,7 +264,13 @@ fn test_file_with_bad_date() {
     "#.trim();
 
     let nzb = Nzb::parse(bad_date);
-    assert_eq!(nzb.unwrap_err(), ParseNzbError::FileAttribute(FileAttributeKind::Date));
+    assert_eq!(
+        nzb.unwrap_err(),
+        NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Date,
+            index: 0,
+        }
+    );
 }
 
 #[test]
@@ -293,7 +302,10 @@ fn test_file_with_missing_subject() {
     let nzb = Nzb::parse(no_subject);
     assert_eq!(
         nzb.unwrap_err(),
-        ParseNzbError::FileAttribute(FileAttributeKind::Subject)
+        NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Subject,
+            index: 0,
+        }
     );
 }
 
@@ -318,5 +330,53 @@ fn test_nzb_with_only_par2_files() {
     let nzb = Nzb::parse(nzb);
 
     assert!(nzb.is_err());
-    assert_eq!(nzb.unwrap_err(), ParseNzbError::OnlyPar2Files)
+    assert_eq!(nzb.unwrap_err(), NzbParseError::OnlyPar2Files);
+}
+
+#[test]
+fn test_invalid_root_element() {
+    for xml in [
+        "<html><body>not an nzb</body></html>",
+        r#"<rss><file poster="p" date="1071674882" subject="a.mkv"><groups><group>g</group></groups><segments><segment bytes="1" number="1">id@example</segment></segments></file></rss>"#,
+        r#"<NZB><file poster="p" date="1071674882" subject="a.mkv"><groups><group>g</group></groups><segments><segment bytes="1" number="1">id@example</segment></segments></file></NZB>"#,
+    ] {
+        assert_eq!(Nzb::parse(xml).unwrap_err(), NzbParseError::InvalidRootElement);
+    }
+}
+
+#[test]
+fn test_file_error_reports_index() {
+    let valid_first_file = r#"
+        <file poster="poster" date="1071674882" subject="&quot;first.mkv&quot;">
+            <groups><group>alt.binaries.test</group></groups>
+            <segments><segment bytes="100" number="1">id1@example</segment></segments>
+        </file>
+    "#;
+
+    let missing_groups = format!(
+        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;"><segments><segment bytes="100" number="1">id2@example</segment></segments></file></nzb>"#
+    );
+    assert_eq!(
+        Nzb::parse(&missing_groups).unwrap_err(),
+        NzbParseError::MissingGroups { index: 1 }
+    );
+
+    let missing_segments = format!(
+        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;"><groups><group>alt.binaries.test</group></groups></file></nzb>"#
+    );
+    assert_eq!(
+        Nzb::parse(&missing_segments).unwrap_err(),
+        NzbParseError::MissingSegments { index: 1 }
+    );
+
+    let missing_subject = format!(
+        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882"><groups><group>alt.binaries.test</group></groups><segments><segment bytes="100" number="1">id2@example</segment></segments></file></nzb>"#
+    );
+    assert_eq!(
+        Nzb::parse(&missing_subject).unwrap_err(),
+        NzbParseError::InvalidFileAttribute {
+            kind: FileAttributeKind::Subject,
+            index: 1,
+        }
+    );
 }
