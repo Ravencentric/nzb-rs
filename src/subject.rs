@@ -91,6 +91,15 @@ fn has_two_bracketed_words(s: &str) -> bool {
         == 2
 }
 
+/// Attempts to extract the byte range `(start, end)` of the filename within `subject`.
+pub(crate) fn file_name_span(subject: &str) -> Option<(usize, usize)> {
+    let name = file_name(subject)?;
+    let start = name.as_ptr().addr() - subject.as_ptr().addr();
+    let end = start + name.len();
+    debug_assert_eq!(&subject[start..end], name);
+    Some((start, end))
+}
+
 /// Attempts to extract a filename (including extension) from the subject.
 ///
 /// Returns `None` if no filename can be identified.
