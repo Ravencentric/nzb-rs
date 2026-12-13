@@ -33,7 +33,7 @@ impl MetaType {
 
 /// Represents optional creator-definable metadata in an NZB.
 ///
-/// Standard NZB specification fields (`title`, `category`, `password`, `tag`)
+/// Fields specified by the NZB spec (`title`, `category`, `password`, `tag`)
 /// are available through dedicated accessors. Any additional `<meta>` entries
 /// are stored under normalized lowercase keys and accessible via [`Meta::extra`]
 /// and [`Meta::extras`].
