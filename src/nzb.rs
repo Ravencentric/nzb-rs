@@ -20,8 +20,8 @@ const MAX_DECOMPRESSED_SIZE: usize = 512 * 1024 * 1024;
 
 #[cfg(feature = "gzip")]
 fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
-    let cap = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
-    let mut decoder = MultiGzDecoder::new(bytes).take(cap);
+    // Read at most `limit + 1` bytes so we can detect overflow without decompressing the rest.
+    let mut decoder = MultiGzDecoder::new(bytes).take((limit as u64).saturating_add(1));
     let mut decompressed = Vec::with_capacity(bytes.len().min(limit));
     decoder
         .read_to_end(&mut decompressed)
