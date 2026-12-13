@@ -221,10 +221,6 @@ impl File {
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)
     }
-
-    pub(crate) fn filenum(&self) -> Option<(u32, u32)> {
-        self.cache.filenum
-    }
 }
 
 #[cfg(test)]

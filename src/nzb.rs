@@ -92,7 +92,7 @@ impl Nzb {
             return Err(NzbError::OnlyPar2Files);
         }
 
-        files.sort_by(|a, b| a.filenum().cmp(&b.filenum()).then_with(|| a.subject().cmp(b.subject())));
+        files.sort();
 
         Ok(Self { meta, files })
     }
