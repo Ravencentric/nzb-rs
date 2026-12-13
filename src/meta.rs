@@ -87,7 +87,7 @@ impl<'de> serde::Deserialize<'de> for Meta {
 /// Builder for constructing a [`Meta`] instance.
 ///
 /// Whitespace-only values (and whitespace-only extra keys) are ignored.
-/// Extra keys are normalized to ASCII lowercase, and standard metadata keys
+/// Extra keys are normalized to lowercase, and standard metadata keys
 /// (`title`, `category`, `password`, `tag`) passed to [`MetaBuilder::extra`]
 /// are routed to their corresponding standard fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -166,7 +166,7 @@ impl MetaBuilder {
 
     /// Adds a metadata entry for an arbitrary key.
     ///
-    /// Keys are trimmed and normalized to ASCII lowercase. Standard keys
+    /// Keys are trimmed and normalized to lowercase. Standard keys
     /// (`title`, `category`, `password`, `tag`) are routed to their dedicated
     /// fields instead of `extras`. Whitespace-only keys or values are ignored.
     #[must_use]
@@ -187,7 +187,7 @@ impl MetaBuilder {
             Some(MetaType::Tag) => self.tags.push(value),
             Some(MetaType::Category) => self.category = Some(value),
             None => {
-                self.extras.entry(key.to_ascii_lowercase()).or_default().push(value);
+                self.extras.entry(key.to_lowercase()).or_default().push(value);
             }
         }
         self
@@ -221,7 +221,7 @@ impl Meta {
     /// Standard types (`title`, `password`, `tag`, `category`) populate their
     /// dedicated fields; if multiple `title` or `category` entries are present,
     /// the first non-blank one wins. All other non-blank `<meta>` entries are
-    /// stored in `extras` under their ASCII-lowercased `type` key.
+    /// stored in `extras` under their lowercased `type` key.
     ///
     /// [0]: <https://sabnzbd.org/wiki/extra/nzb-spec>
     pub(crate) fn parse(nzb: &roxmltree::Document) -> Self {
@@ -257,10 +257,7 @@ impl Meta {
                     category.get_or_insert_with(|| text.to_owned());
                 }
                 None => {
-                    extras
-                        .entry(key.to_ascii_lowercase())
-                        .or_default()
-                        .push(text.to_owned());
+                    extras.entry(key.to_lowercase()).or_default().push(text.to_owned());
                 }
             }
         }
@@ -300,7 +297,7 @@ impl Meta {
 
     /// Values for a non-standard `<meta type="...">` entry.
     ///
-    /// Lookup is ASCII case-insensitive. Returns an empty slice if the key is
+    /// Lookup is case-insensitive. Returns an empty slice if the key is
     /// not present (standard types `title`, `category`, `password`, and `tag`
     /// are stored in their dedicated accessors instead).
     #[must_use]
@@ -310,10 +307,10 @@ impl Meta {
             return &[];
         }
 
-        if key.bytes().all(|b| !b.is_ascii_uppercase()) {
+        if key.is_ascii() && !key.bytes().any(|b| b.is_ascii_uppercase()) {
             self.extras.get(key).map_or(&[], Vec::as_slice)
         } else {
-            let lower = key.to_ascii_lowercase();
+            let lower = key.to_lowercase();
             self.extras.get(&lower).map_or(&[], Vec::as_slice)
         }
     }
@@ -442,6 +439,7 @@ mod tests {
                     <meta type="X-Custom">First</meta>
                     <meta type="x-custom">Second</meta>
                     <meta type="imdb">tt1234567</meta>
+                    <meta type="ÜBER">unicode</meta>
                     <meta type="   ">Blank key</meta>
                     <meta type="empty-val">   </meta>
                 </head>
@@ -457,6 +455,8 @@ mod tests {
         assert_eq!(meta.extra("x-custom"), ["First", "Second"]);
         assert_eq!(meta.extra("X-CUSTOM"), ["First", "Second"]);
         assert_eq!(meta.extra("imdb"), ["tt1234567"]);
+        assert_eq!(meta.extra("über"), ["unicode"]);
+        assert_eq!(meta.extra("ÜBER"), ["unicode"]);
         assert_eq!(meta.extra("empty-val"), &[] as &[String]);
         assert_eq!(meta.extra("missing"), &[] as &[String]);
         assert_eq!(meta.extra("title"), &[] as &[String]);
@@ -467,12 +467,13 @@ mod tests {
             vec![
                 ("imdb", &["tt1234567".to_string()][..]),
                 ("x-custom", &["First".to_string(), "Second".to_string()][..]),
+                ("über", &["unicode".to_string()][..]),
             ]
         );
-        assert_eq!(meta.extras().len(), 2);
+        assert_eq!(meta.extras().len(), 3);
         assert_eq!(
             meta.extras().rev().map(|(k, _)| k).collect::<Vec<_>>(),
-            vec!["x-custom", "imdb"]
+            vec!["über", "x-custom", "imdb"]
         );
     }
 
