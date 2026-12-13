@@ -48,7 +48,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             match child.tag_name().name() {
                 "groups" => {
                     for group in child.children().filter(|n| n.has_tag_name("group")) {
-                        if let Some(text) = group.text() {
+                        if let Some(text) = group.text().map(str::trim).filter(|t| !t.is_empty()) {
                             groups.push(text);
                         }
                     }
@@ -56,7 +56,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
 
                 "segments" => {
                     for segment in child.children().filter(|n| n.has_tag_name("segment")) {
-                        let Some(message_id) = segment.text() else {
+                        let Some(message_id) = segment.text().map(str::trim).filter(|t| !t.is_empty()) else {
                             continue;
                         };
                         // Article size is typically ~700KB and safely fits in u32.
@@ -66,6 +66,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
                         let Some(number) = segment
                             .attribute("number")
                             .and_then(|number| number.parse::<u32>().ok())
+                            .filter(|&number| number > 0)
                         else {
                             continue;
                         };
