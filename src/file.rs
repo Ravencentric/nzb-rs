@@ -11,6 +11,7 @@ use crate::subject;
 struct FileCache {
     size: u64,
     name: Option<(usize, usize)>,
+    filenum: Option<(u32, u32)>,
 }
 
 /// Represents a single file, consisting of segments that make up a file.
@@ -40,8 +41,9 @@ impl fmt::Debug for File {
 
 impl Ord for File {
     fn cmp(&self, other: &Self) -> Ordering {
-        subject::file_number(&self.subject)
-            .cmp(&subject::file_number(&other.subject))
+        self.cache
+            .filenum
+            .cmp(&other.cache.filenum)
             .then_with(|| self.subject.cmp(&other.subject))
             .then_with(|| self.posted_at.cmp(&other.posted_at))
             .then_with(|| self.poster.cmp(&other.poster))
@@ -122,6 +124,7 @@ impl File {
         let cache = FileCache {
             size: segments.iter().map(|s| u64::from(s.size())).sum(),
             name: subject::file_name_span(&subject),
+            filenum: subject::file_number(&subject),
         };
 
         Ok(Self {
@@ -217,6 +220,10 @@ impl File {
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)
+    }
+
+    pub(crate) fn filenum(&self) -> Option<(u32, u32)> {
+        self.cache.filenum
     }
 }
 

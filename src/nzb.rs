@@ -12,7 +12,6 @@ use crate::errors::{NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError
 use crate::file::File;
 use crate::meta::Meta;
 use crate::parser::parse_files;
-use crate::subject;
 use crate::xml;
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -93,11 +92,7 @@ impl Nzb {
             return Err(NzbError::OnlyPar2Files);
         }
 
-        files.sort_by(|a, b| {
-            let ka = subject::file_number(a.subject());
-            let kb = subject::file_number(b.subject());
-            ka.cmp(&kb).then_with(|| a.subject().cmp(b.subject()))
-        });
+        files.sort_by(|a, b| a.filenum().cmp(&b.filenum()).then_with(|| a.subject().cmp(b.subject())));
 
         Ok(Self { meta, files })
     }
