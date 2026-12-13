@@ -82,26 +82,26 @@ impl From<roxmltree::Error> for ParseNzbError {
 #[non_exhaustive]
 pub enum NzbFromBytesError {
     /// Input bytes are not valid UTF-8.
-    #[error("input is not valid UTF-8: {0}")]
+    #[error("Input is not valid UTF-8: {0}")]
     Utf8(#[from] Utf8Error),
 
     /// Gzip decompression failed.
-    #[error("gzip decompression failed: {0}")]
+    #[error("Gzip decompression error: {0}")]
     Gzip(#[source] io::Error),
 
     /// Input is gzip-compressed, but the `gzip` crate feature is disabled.
-    #[error("input is gzip-compressed, but the `gzip` feature is not enabled")]
+    #[error("Input is gzip-compressed, but the `gzip` feature is not enabled.")]
     GzipUnsupported,
 
     /// Gzip-decompressed input exceeded the maximum allowed size.
-    #[error("decompressed input exceeds the {limit} byte limit")]
+    #[error("Decompressed input exceeds the {limit} byte limit.")]
     DecompressedSizeLimit {
         /// The maximum allowed decompressed size in bytes.
         limit: usize,
     },
 
     /// NZB XML or structural parsing failed.
-    #[error("NZB parsing failed: {0}")]
+    #[error("NZB parsing error: {0}")]
     Parse(#[from] ParseNzbError),
 }
 
@@ -120,7 +120,7 @@ pub enum NzbFromFileError {
     },
 
     /// File contents are not valid UTF-8.
-    #[error("file '{}' is not valid UTF-8: {source}", path.display())]
+    #[error("File '{}' is not valid UTF-8: {source}", path.display())]
     Utf8 {
         /// The path to the file.
         path: PathBuf,
@@ -130,7 +130,7 @@ pub enum NzbFromFileError {
     },
 
     /// Gzip decompression of the file failed.
-    #[error("gzip decompression error for file '{}': {source}", path.display())]
+    #[error("Gzip decompression error for file '{}': {source}", path.display())]
     Gzip {
         /// The path to the file.
         path: PathBuf,
@@ -140,14 +140,14 @@ pub enum NzbFromFileError {
     },
 
     /// The file is gzip-compressed, but the `gzip` crate feature is disabled.
-    #[error("file '{}' is gzip-compressed, but the `gzip` feature is not enabled", path.display())]
+    #[error("File '{}' is gzip-compressed, but the `gzip` feature is not enabled.", path.display())]
     GzipUnsupported {
         /// The path to the file.
         path: PathBuf,
     },
 
     /// Gzip-decompressed file contents exceeded the maximum allowed size.
-    #[error("decompressed file '{}' exceeds the {limit} byte limit", path.display())]
+    #[error("Decompressed file '{}' exceeds the {limit} byte limit.", path.display())]
     DecompressedSizeLimit {
         /// The path to the file.
         path: PathBuf,
