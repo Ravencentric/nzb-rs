@@ -72,20 +72,31 @@ impl Meta {
         let mut tags: Vec<String> = Vec::new();
         let mut category: Option<String> = None;
 
-        for meta in nzb.descendants().filter(|n| n.has_tag_name("meta")) {
+        let head_metas = nzb
+            .root_element()
+            .children()
+            .filter(|n| n.has_tag_name("head"))
+            .flat_map(|head| head.children())
+            .filter(|n| n.has_tag_name("meta"));
+
+        for meta in head_metas {
             let Some(typ) = meta.attribute("type").and_then(MetaType::parse) else {
                 continue;
             };
 
-            let Some(text) = meta.text().map(String::from) else {
+            let Some(text) = meta.text().filter(|t| !t.trim().is_empty()) else {
                 continue;
             };
 
             match typ {
-                MetaType::Title => title = title.or(Some(text)),
-                MetaType::Password => passwords.push(text),
-                MetaType::Tag => tags.push(text),
-                MetaType::Category => category = category.or(Some(text)),
+                MetaType::Title => {
+                    title.get_or_insert_with(|| text.to_owned());
+                }
+                MetaType::Password => passwords.push(text.to_owned()),
+                MetaType::Tag => tags.push(text.to_owned()),
+                MetaType::Category => {
+                    category.get_or_insert_with(|| text.to_owned());
+                }
             }
         }
 
@@ -278,5 +289,47 @@ mod tests {
         );
         assert_eq!(meta.title(), Some("Upper"));
         assert_eq!(meta.passwords(), vec!["secret"]);
+    }
+
+    #[test]
+    fn test_ignores_meta_outside_head() {
+        let meta = parse_metadata_from_xml(
+            r#"
+            <nzb>
+                <meta type="title">Direct Child</meta>
+                <file>
+                    <meta type="category">Nested</meta>
+                </file>
+                <head>
+                    <meta type="tag">Valid</meta>
+                </head>
+            </nzb>
+            "#,
+        );
+        assert_eq!(meta.title(), None);
+        assert_eq!(meta.category(), None);
+        assert_eq!(meta.tags(), vec!["Valid"]);
+    }
+
+    #[test]
+    fn test_drops_whitespace_only_meta_values() {
+        let meta = parse_metadata_from_xml(
+            r#"
+            <nzb>
+                <head>
+                    <meta type="title">   </meta>
+                    <meta type="title">Actual Title</meta>
+                    <meta type="password">   </meta>
+                    <meta type="password"> padded </meta>
+                    <meta type="tag">	</meta>
+                    <meta type="category"></meta>
+                </head>
+            </nzb>
+            "#,
+        );
+        assert_eq!(meta.title(), Some("Actual Title"));
+        assert_eq!(meta.passwords(), vec![" padded "]);
+        assert!(meta.tags().is_empty());
+        assert_eq!(meta.category(), None);
     }
 }
