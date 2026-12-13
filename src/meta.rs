@@ -196,6 +196,12 @@ impl MetaBuilder {
 }
 
 impl Meta {
+    /// Creates an empty [`Meta`] instance.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     /// Creates a new [`MetaBuilder`] instance.
     #[must_use]
     pub fn builder() -> MetaBuilder {
@@ -540,6 +546,7 @@ mod tests {
 
     #[test]
     fn test_meta_builder() {
+        assert_eq!(Meta::new(), Meta::default());
         assert_eq!(Meta::builder().build(), Meta::default());
 
         let meta = Meta::builder()
