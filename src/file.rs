@@ -281,11 +281,28 @@ mod tests {
         assert_eq!(roundtripped.name(), Some("movie.mkv"));
         assert_eq!(roundtripped.size(), 100);
 
-        let empty_groups = r#"{"poster":"p","posted_at":"2024-01-28T10:38:28Z","subject":"s","groups":[],"segments":[{"number":1,"size":10,"message_id":"a@b"}]}"#;
+        let empty_groups = r#"{
+            "poster": "poster",
+            "posted_at": "2024-01-28T10:38:28Z",
+            "subject": "subject",
+            "groups": [],
+            "segments": [
+                {
+                    "number": 1,
+                    "size": 10,
+                    "message_id": "a@example"
+                }
+            ]
+        }"#;
         assert!(serde_json::from_str::<File>(empty_groups).is_err());
 
-        let empty_segments =
-            r#"{"poster":"p","posted_at":"2024-01-28T10:38:28Z","subject":"s","groups":["g"],"segments":[]}"#;
+        let empty_segments = r#"{
+            "poster": "poster",
+            "posted_at": "2024-01-28T10:38:28Z",
+            "subject": "subject",
+            "groups": ["alt.binaries.test"],
+            "segments": []
+        }"#;
         assert!(serde_json::from_str::<File>(empty_segments).is_err());
     }
 }
