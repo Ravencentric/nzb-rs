@@ -335,45 +335,111 @@ fn test_nzb_with_only_par2_files() {
 
 #[test]
 fn test_invalid_root_element() {
-    for xml in [
-        "<html><body>not an nzb</body></html>",
-        r#"<rss><file poster="p" date="1071674882" subject="a.mkv"><groups><group>g</group></groups><segments><segment bytes="1" number="1">id@example</segment></segments></file></rss>"#,
-        r#"<NZB><file poster="p" date="1071674882" subject="a.mkv"><groups><group>g</group></groups><segments><segment bytes="1" number="1">id@example</segment></segments></file></NZB>"#,
-    ] {
+    let cases = [
+        r#"
+        <html>
+            <body>not an nzb</body>
+        </html>
+        "#,
+        r#"
+        <rss>
+            <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                <groups>
+                    <group>alt.binaries.test</group>
+                </groups>
+                <segments>
+                    <segment bytes="100" number="1">id@example</segment>
+                </segments>
+            </file>
+        </rss>
+        "#,
+        r#"
+        <NZB>
+            <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                <groups>
+                    <group>alt.binaries.test</group>
+                </groups>
+                <segments>
+                    <segment bytes="100" number="1">id@example</segment>
+                </segments>
+            </file>
+        </NZB>
+        "#,
+    ];
+
+    for xml in cases {
         assert_eq!(Nzb::parse(xml).unwrap_err(), NzbParseError::InvalidRootElement);
     }
 }
 
 #[test]
 fn test_file_error_reports_index() {
-    let valid_first_file = r#"
+    let missing_groups = r#"
+    <nzb>
         <file poster="poster" date="1071674882" subject="&quot;first.mkv&quot;">
-            <groups><group>alt.binaries.test</group></groups>
-            <segments><segment bytes="100" number="1">id1@example</segment></segments>
+            <groups>
+                <group>alt.binaries.test</group>
+            </groups>
+            <segments>
+                <segment bytes="100" number="1">id1@example</segment>
+            </segments>
         </file>
+        <file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;">
+            <segments>
+                <segment bytes="100" number="1">id2@example</segment>
+            </segments>
+        </file>
+    </nzb>
     "#;
-
-    let missing_groups = format!(
-        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;"><segments><segment bytes="100" number="1">id2@example</segment></segments></file></nzb>"#
-    );
     assert_eq!(
-        Nzb::parse(&missing_groups).unwrap_err(),
+        Nzb::parse(missing_groups).unwrap_err(),
         NzbParseError::MissingGroups { index: 1 }
     );
 
-    let missing_segments = format!(
-        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;"><groups><group>alt.binaries.test</group></groups></file></nzb>"#
-    );
+    let missing_segments = r#"
+    <nzb>
+        <file poster="poster" date="1071674882" subject="&quot;first.mkv&quot;">
+            <groups>
+                <group>alt.binaries.test</group>
+            </groups>
+            <segments>
+                <segment bytes="100" number="1">id1@example</segment>
+            </segments>
+        </file>
+        <file poster="poster" date="1071674882" subject="&quot;second.mkv&quot;">
+            <groups>
+                <group>alt.binaries.test</group>
+            </groups>
+        </file>
+    </nzb>
+    "#;
     assert_eq!(
-        Nzb::parse(&missing_segments).unwrap_err(),
+        Nzb::parse(missing_segments).unwrap_err(),
         NzbParseError::MissingSegments { index: 1 }
     );
 
-    let missing_subject = format!(
-        r#"<nzb>{valid_first_file}<file poster="poster" date="1071674882"><groups><group>alt.binaries.test</group></groups><segments><segment bytes="100" number="1">id2@example</segment></segments></file></nzb>"#
-    );
+    let missing_subject = r#"
+    <nzb>
+        <file poster="poster" date="1071674882" subject="&quot;first.mkv&quot;">
+            <groups>
+                <group>alt.binaries.test</group>
+            </groups>
+            <segments>
+                <segment bytes="100" number="1">id1@example</segment>
+            </segments>
+        </file>
+        <file poster="poster" date="1071674882">
+            <groups>
+                <group>alt.binaries.test</group>
+            </groups>
+            <segments>
+                <segment bytes="100" number="1">id2@example</segment>
+            </segments>
+        </file>
+    </nzb>
+    "#;
     assert_eq!(
-        Nzb::parse(&missing_subject).unwrap_err(),
+        Nzb::parse(missing_subject).unwrap_err(),
         NzbParseError::InvalidFileAttribute {
             kind: FileAttributeKind::Subject,
             index: 1,
