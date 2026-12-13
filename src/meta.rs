@@ -72,14 +72,14 @@ impl Meta {
         let mut tags: Vec<String> = Vec::new();
         let mut category: Option<String> = None;
 
-        let head_metas = nzb
+        let metas = nzb
             .root_element()
             .children()
             .filter(|n| n.has_tag_name("head"))
             .flat_map(|head| head.children())
             .filter(|n| n.has_tag_name("meta"));
 
-        for meta in head_metas {
+        for meta in metas {
             let Some(typ) = meta.attribute("type").and_then(MetaType::parse) else {
                 continue;
             };
