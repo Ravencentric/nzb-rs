@@ -36,7 +36,7 @@ impl Nzb {
     ///
     /// # Errors
     ///
-    /// This function returns an [`ParseNzbError`] in the following cases:
+    /// This function returns a [`ParseNzbError`] in the following cases:
     /// - If the XML is malformed and cannot be parsed.
     /// - If the NZB structure is invalid or missing required components.
     ///
@@ -77,7 +77,7 @@ impl Nzb {
     ///
     /// # Errors
     ///
-    /// This function returns an [`ParseNzbFileError`] in the following cases:
+    /// This function returns a [`ParseNzbFileError`] in the following cases:
     /// - If the file cannot be read.
     /// - If the contents of the file are malformed and cannot be parsed.
     ///
@@ -110,6 +110,7 @@ impl Nzb {
 
         Ok(Self::parse(content)?)
     }
+
     /// Optional creator-definable metadata for the contents of the NZB.
     #[must_use]
     pub fn meta(&self) -> &Meta {
@@ -124,14 +125,16 @@ impl Nzb {
 
     /// The main content file (episode, movie, etc) in the NZB.
     /// This is determined by finding the largest non `par2` file in the NZB
-    /// and may not always be accurate.
+    /// (breaking size ties in favor of the first file) and may not always be accurate.
     #[must_use]
     pub fn file(&self) -> &File {
-        // self.files is guaranteed to have at least one file.
+        // self.files is guaranteed to have at least one non-`.par2` file.
         self.files
             .iter()
             .filter(|file| !file.is_par2())
-            .max_by_key(|file| file.size())
+            .map(|file| (file, file.size()))
+            .reduce(|best, candidate| if candidate.1 > best.1 { candidate } else { best })
+            .map(|(file, _)| file)
             .expect("NZB should have at least one non-`.par2` file")
     }
 
@@ -141,7 +144,7 @@ impl Nzb {
         self.files.iter().map(File::size).sum()
     }
 
-    /// Vector of unique file names across all the files in the NZB.
+    /// Iterator over unique file names across all the files in the NZB.
     pub fn filenames(&self) -> impl Iterator<Item = &str> {
         self.files
             .iter()
@@ -150,7 +153,7 @@ impl Nzb {
             .into_iter()
     }
 
-    /// Vector of unique posters across all the files in the NZB.
+    /// Iterator over unique posters across all the files in the NZB.
     pub fn posters(&self) -> impl Iterator<Item = &str> {
         self.files
             .iter()
@@ -159,7 +162,7 @@ impl Nzb {
             .into_iter()
     }
 
-    /// Vector of unique groups across all the files in the NZB.
+    /// Iterator over unique groups across all the files in the NZB.
     pub fn groups(&self) -> impl Iterator<Item = &str> {
         self.files
             .iter()
@@ -168,7 +171,7 @@ impl Nzb {
             .into_iter()
     }
 
-    /// Vector of `.par2` files in the NZB.
+    /// Iterator over `.par2` files in the NZB.
     pub fn par2_files(&self) -> impl Iterator<Item = &File> {
         self.files.iter().filter(|f| f.is_par2())
     }
@@ -183,15 +186,22 @@ impl Nzb {
     }
 
     /// Percentage of the size of all the `.par2` files relative to the total size.
+    ///
+    /// Returns `0.0` if the total size is `0`.
     #[must_use]
     pub fn par2_percentage(&self) -> f64 {
-        (self.par2_size() as f64 / self.size() as f64) * 100.0
+        let total = self.size();
+        if total == 0 {
+            return 0.0;
+        }
+        (self.par2_size() as f64 / total as f64) * 100.0
     }
 
     /// Return [`true`] if any file in the NZB has the specified extension, [`false`] otherwise.
     ///
     /// This method ensures consistent extension comparison
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
+    #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         self.files.iter().any(|f| f.has_extension(ext.as_ref()))
     }
@@ -218,5 +228,57 @@ impl Nzb {
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.files.iter().any(File::is_obfuscated)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_file_picks_first_largest_on_size_tie() {
+        let nzb = Nzb::parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="[1/3] - &quot;movie.part01.rar&quot; yEnc (1/1) 500">
+                    <groups><group>alt.binaries.test</group></groups>
+                    <segments><segment bytes="500" number="1">p1@example</segment></segments>
+                </file>
+                <file poster="poster" date="1071674882" subject="[2/3] - &quot;movie.part02.rar&quot; yEnc (1/1) 500">
+                    <groups><group>alt.binaries.test</group></groups>
+                    <segments><segment bytes="500" number="1">p2@example</segment></segments>
+                </file>
+                <file poster="poster" date="1071674882" subject="[3/3] - &quot;movie.part03.rar&quot; yEnc (1/1) 200">
+                    <groups><group>alt.binaries.test</group></groups>
+                    <segments><segment bytes="200" number="1">p3@example</segment></segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(nzb.file().name(), Some("movie.part01.rar"));
+    }
+
+    #[test]
+    fn test_par2_percentage_zero_total_size_returns_zero() {
+        let nzb = Nzb::parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                    <groups><group>alt.binaries.test</group></groups>
+                    <segments><segment bytes="0" number="1">m1@example</segment></segments>
+                </file>
+                <file poster="poster" date="1071674882" subject="&quot;movie.par2&quot;">
+                    <groups><group>alt.binaries.test</group></groups>
+                    <segments><segment bytes="0" number="1">p1@example</segment></segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(nzb.size(), 0);
+        assert_eq!(nzb.par2_percentage(), 0.0);
     }
 }
