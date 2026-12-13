@@ -18,6 +18,18 @@ pub enum SegmentError {
     EmptyMessageId,
 }
 
+/// Represents errors that can occur when constructing a [`File`](crate::File).
+#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FileError {
+    /// Indicates that no valid Usenet groups were provided.
+    #[error("A file must belong to at least one valid Usenet group.")]
+    MissingGroups,
+
+    /// Indicates that no segments were provided.
+    #[error("A file must contain at least one segment.")]
+    MissingSegments,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Represents the attributes that can be present in a 'file' element of an NZB document.
 pub enum FileAttributeKind {

@@ -1,8 +1,7 @@
 use jiff::Timestamp;
 use roxmltree::Document;
 
-use crate::errors::{FileAttributeKind, NzbParseError};
-use crate::subject;
+use crate::errors::{FileAttributeKind, FileError, NzbParseError};
 use crate::{File, Segment};
 
 /// Parse all `<file>` elements from an NZB Document.
@@ -50,7 +49,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
                 "groups" => {
                     for group in child.children().filter(|n| n.has_tag_name("group")) {
                         if let Some(text) = group.text().map(str::trim).filter(|t| !t.is_empty()) {
-                            groups.push(text.to_owned());
+                            groups.push(text);
                         }
                     }
                 }
@@ -82,22 +81,11 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             }
         }
 
-        // A file must belong to at least one group.
-        if groups.is_empty() {
-            return Err(NzbParseError::MissingGroups { index });
-        }
-
-        // A file must contain at least one valid segment.
-        if segments.is_empty() {
-            return Err(NzbParseError::MissingSegments { index });
-        }
-
-        // Sort for consistency
-        groups.sort_unstable();
-        groups.dedup();
-        segments.sort_by_key(Segment::number);
-
-        files.push(File::new(poster, posted_at, subject, groups, segments));
+        let file = File::new(poster, posted_at, subject, groups, segments).map_err(|err| match err {
+            FileError::MissingGroups => NzbParseError::MissingGroups { index },
+            FileError::MissingSegments => NzbParseError::MissingSegments { index },
+        })?;
+        files.push(file);
     }
 
     // The NZB must contain at least one <file>.
@@ -110,11 +98,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
         return Err(NzbParseError::OnlyPar2Files);
     }
 
-    files.sort_by(|a, b| {
-        let ka = subject::file_number(a.subject());
-        let kb = subject::file_number(b.subject());
-        ka.cmp(&kb).then_with(|| a.subject().cmp(b.subject()))
-    });
+    files.sort();
 
     Ok(files)
 }

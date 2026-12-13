@@ -144,6 +144,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
                 Segment::new(510541, 24, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
             ]
         )
+        .unwrap()
     )
 }
 
@@ -233,6 +234,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
                 Segment::new(510541, 24, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
             ]
         )
+        .unwrap()
     )
 }
 
