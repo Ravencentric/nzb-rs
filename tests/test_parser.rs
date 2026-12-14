@@ -277,7 +277,6 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
 
 #[test]
 fn test_standard_ish_subject_with_no_quotes() {
-    // let file = get_file("standard_ish_subject_with_no_quotes.nzb");
     let nzb = Nzb::parse(r#"
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
