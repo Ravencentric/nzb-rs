@@ -44,7 +44,7 @@ pub struct Nzb {
     meta: Meta,
     files: Vec<File>,
     #[cfg_attr(feature = "serde", serde(skip))]
-    par2_start: usize,
+    split: usize,
 }
 
 impl fmt::Debug for Nzb {
@@ -105,16 +105,12 @@ impl Nzb {
         }
 
         files.sort_by(|a, b| a.is_par2().cmp(&b.is_par2()).then_with(|| a.cmp(b)));
-        let par2_start = files.partition_point(|f| !f.is_par2());
-        if par2_start == 0 {
+        let split = files.partition_point(|f| !f.is_par2());
+        if split == 0 {
             return Err(NzbError::OnlyPar2Files);
         }
 
-        Ok(Self {
-            meta,
-            files,
-            par2_start,
-        })
+        Ok(Self { meta, files, split })
     }
     /// Parses a string into an [`Nzb`] instance.
     ///
@@ -262,8 +258,8 @@ impl Nzb {
     /// (breaking size ties in favor of the first file) and may not always be accurate.
     #[must_use]
     pub fn file(&self) -> &File {
-        // self.files[..self.par2_start] is guaranteed to be non-empty.
-        self.files[..self.par2_start]
+        // self.files[..self.split] is guaranteed to be non-empty.
+        self.files[..self.split]
             .iter()
             .map(|file| (file, file.size()))
             .reduce(|best, candidate| if candidate.1 > best.1 { candidate } else { best })
@@ -340,7 +336,7 @@ impl<'a> Par2<'a> {
     /// Returns the underlying slice of `.par2` files.
     #[must_use]
     pub fn as_slice(&self) -> &'a [File] {
-        &self.0.files[self.0.par2_start..]
+        &self.0.files[self.0.split..]
     }
 
     /// Returns an iterator over the `.par2` files.
@@ -641,7 +637,7 @@ mod tests {
         assert_eq!(par2.groups().collect::<Vec<_>>(), vec!["g.par"]);
 
         // Debug omits internal partition offset and Par2 formats as a tuple of its slice.
-        assert!(!format!("{nzb:?}").contains("par2_start"));
+        assert!(!format!("{nzb:?}").contains("split"));
         assert!(format!("{par2:?}").starts_with("Par2(["));
     }
 
