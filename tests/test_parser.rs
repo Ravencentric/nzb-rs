@@ -237,7 +237,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     assert!(nzb.files().primary().segments().is_incomplete());
     assert_eq!(
         nzb.files().primary().segments().missing().collect::<Vec<_>>(),
-        vec![11, 12, 13]
+        vec![11..=13]
     );
     assert_eq!(
         nzb.files().primary(),

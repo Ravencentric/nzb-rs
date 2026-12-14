@@ -1,4 +1,4 @@
-use std::ops::Index;
+use std::ops::{Index, RangeInclusive};
 use std::slice::{self, SliceIndex};
 
 use crate::errors::SegmentError;
@@ -129,12 +129,13 @@ impl<'a> Segments<'a> {
         self.missing().next().is_some()
     }
 
-    /// Iterator over missing segment numbers in `1..=last().number()`, in ascending order.
-    pub fn missing(&self) -> impl Iterator<Item = u32> + use<'a> {
+    /// Iterator over contiguous ranges of missing segment numbers in `1..=last().number()`,
+    /// in ascending order.
+    pub fn missing(&self) -> impl Iterator<Item = RangeInclusive<u32>> + use<'a> {
         let mut expected: u32 = 1;
-        self.0.iter().flat_map(move |seg| {
+        self.0.iter().filter_map(move |seg| {
             let num = seg.number();
-            let gap = expected..num;
+            let gap = (expected < num).then(|| expected..=num - 1);
             expected = expected.max(num.saturating_add(1));
             gap
         })
@@ -214,7 +215,7 @@ mod tests {
         assert_eq!(view.as_ref(), &segs);
         assert_eq!(view.into_iter().count(), 4);
         assert!(!view.is_incomplete());
-        assert_eq!(view.missing().collect::<Vec<_>>(), Vec::<u32>::new());
+        assert_eq!(view.missing().collect::<Vec<_>>(), Vec::<RangeInclusive<u32>>::new());
     }
 
     #[test]
@@ -228,7 +229,7 @@ mod tests {
         let view = Segments::new(&gapped);
         assert!(view.is_incomplete());
         let missing = Segments::new(&gapped).missing();
-        assert_eq!(missing.collect::<Vec<_>>(), vec![1, 2, 5, 6]);
+        assert_eq!(missing.collect::<Vec<_>>(), vec![1..=2, 5..=6]);
 
         // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
         let masked = [
@@ -239,7 +240,16 @@ mod tests {
         ];
         let view = Segments::new(&masked);
         assert!(view.is_incomplete());
-        assert_eq!(view.missing().collect::<Vec<_>>(), vec![3]);
+        assert_eq!(view.missing().collect::<Vec<_>>(), vec![3..=3]);
+
+        // Adversarial huge segment number yields a single range rather than billions of items.
+        let huge = [
+            Segment::new(100, u32::MAX, "id-max-a@example").unwrap(),
+            Segment::new(100, u32::MAX, "id-max-b@example").unwrap(),
+        ];
+        let view = Segments::new(&huge);
+        assert!(view.is_incomplete());
+        assert_eq!(view.missing().collect::<Vec<_>>(), vec![1..=u32::MAX - 1]);
     }
 
     #[cfg(feature = "serde")]
