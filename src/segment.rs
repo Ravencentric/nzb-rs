@@ -130,7 +130,7 @@ impl<'a> Segments<'a> {
     }
 
     /// Iterator over missing segment numbers in `1..=last().number()`, in ascending order.
-    pub fn missing(&self) -> impl Iterator<Item = u32> + 'a {
+    pub fn missing(&self) -> impl Iterator<Item = u32> + use<'a> {
         let mut expected: u32 = 1;
         self.0.iter().flat_map(move |seg| {
             let num = seg.number();
@@ -227,7 +227,8 @@ mod tests {
         ];
         let view = Segments::new(&gapped);
         assert!(view.is_incomplete());
-        assert_eq!(view.missing().collect::<Vec<_>>(), vec![1, 2, 5, 6]);
+        let missing = Segments::new(&gapped).missing();
+        assert_eq!(missing.collect::<Vec<_>>(), vec![1, 2, 5, 6]);
 
         // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
         let masked = [
