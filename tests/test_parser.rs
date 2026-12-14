@@ -21,20 +21,26 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert_eq!(nzb.meta().passwords(), vec!["secret"]);
     assert_eq!(nzb.meta().tags(), vec!["HD"]);
     assert_eq!(nzb.meta().category(), Some("TV"));
+    assert_eq!(nzb.entries().len(), 1);
     assert_eq!(nzb.files().len(), 1);
-    assert!(nzb.is_rar());
-    assert!(nzb.is_obfuscated());
-    assert_eq!(nzb.file().name(), Some("abc-mr2a.r01"));
-    assert_eq!(nzb.file().stem(), Some("abc-mr2a"));
-    assert_eq!(nzb.file().extension(), Some("r01"));
-    assert!(nzb.file().has_extension("r01"));
-    assert!(nzb.file().has_extension(".R01"));
-    assert!(!nzb.file().has_extension("..r01"));
-    assert!(nzb.has_extension("r01"));
-    assert!(nzb.has_extension(".R01"));
-    assert!(!nzb.has_extension("..r01"));
-    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1071674882).unwrap());
+    assert!(nzb.par2().is_empty());
+    assert!(nzb.files().is_rar());
+    assert!(nzb.files().is_obfuscated());
+    assert_eq!(nzb.files().primary().name(), Some("abc-mr2a.r01"));
+    assert_eq!(nzb.files().primary().stem(), Some("abc-mr2a"));
+    assert_eq!(nzb.files().primary().extension(), Some("r01"));
+    assert!(nzb.files().primary().has_extension("r01"));
+    assert!(nzb.files().primary().has_extension(".R01"));
+    assert!(!nzb.files().primary().has_extension("..r01"));
+    assert!(nzb.files().has_extension("r01"));
+    assert!(nzb.files().has_extension(".R01"));
+    assert!(!nzb.files().has_extension("..r01"));
+    assert_eq!(
+        nzb.files().primary().posted_at(),
+        Timestamp::from_second(1071674882).unwrap()
+    );
     assert_eq!(nzb.size(), 106_895);
+    assert_eq!(nzb.files().size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
     assert!(!nzb.files()[0].segments().is_incomplete());
     assert_eq!(
@@ -60,24 +66,31 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
     assert!(nzb.meta().tags().is_empty());
     assert_eq!(nzb.meta().category(), None);
 
-    assert_eq!(nzb.files().len(), 5);
-    assert!(!nzb.is_rar());
-    assert!(!nzb.is_obfuscated());
-    assert!(nzb.has_par2());
+    assert_eq!(nzb.entries().len(), 5);
+    assert_eq!(nzb.files().len(), 1);
+    assert_eq!(nzb.par2().len(), 4);
+    assert!(!nzb.files().is_rar());
+    assert!(!nzb.files().is_obfuscated());
+    assert!(!nzb.par2().is_empty());
     assert_eq!(nzb.size(), 22_704_889);
-    assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
-    assert_eq!(nzb.file().stem(), Some("Big Buck Bunny - S01E01"));
-    assert_eq!(nzb.file().extension(), Some("mkv"));
-    assert!(nzb.file().has_extension("mkv"));
-    assert!(nzb.file().has_extension(".MKv"));
-    assert!(!nzb.file().has_extension("..MKv"));
-    assert!(nzb.has_extension("mkv"));
-    assert!(nzb.has_extension(".MKv"));
-    assert!(!nzb.has_extension("..MKv"));
-    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1706440708).unwrap());
+    assert_eq!(nzb.files().size(), 17_521_761);
+    assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    assert_eq!(nzb.files().primary().stem(), Some("Big Buck Bunny - S01E01"));
+    assert_eq!(nzb.files().primary().extension(), Some("mkv"));
+    assert!(nzb.files().primary().has_extension("mkv"));
+    assert!(nzb.files().primary().has_extension(".MKv"));
+    assert!(!nzb.files().primary().has_extension("..MKv"));
+    assert!(nzb.files().has_extension("mkv"));
+    assert!(nzb.files().has_extension(".MKv"));
+    assert!(!nzb.files().has_extension("..MKv"));
+    assert!(!nzb.files().has_extension("par2"));
+    assert_eq!(
+        nzb.files().primary().posted_at(),
+        Timestamp::from_second(1706440708).unwrap()
+    );
 
     assert_eq!(
-        nzb.files().iter().map(|f| f.subject()).collect::<Vec<_>>(),
+        nzb.entries().iter().map(|f| f.subject()).collect::<Vec<_>>(),
         vec![
             "[1/5] - \"Big Buck Bunny - S01E01.mkv\" yEnc (1/24) 16981056",
             "[2/5] - \"Big Buck Bunny - S01E01.mkv.par2\" yEnc (1/1) 920",
@@ -88,7 +101,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
     );
 
     assert_eq!(
-        nzb.par2_files().map(|f| f.subject()).collect::<Vec<_>>(),
+        nzb.par2().iter().map(|f| f.subject()).collect::<Vec<_>>(),
         vec![
             "[2/5] - \"Big Buck Bunny - S01E01.mkv.par2\" yEnc (1/1) 920",
             "[3/5] - \"Big Buck Bunny - S01E01.mkv.vol00+01.par2\" yEnc (1/2) 717788",
@@ -98,7 +111,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
     );
 
     assert_eq!(
-        nzb.filenames().collect::<Vec<_>>(),
+        nzb.names().collect::<Vec<_>>(),
         vec![
             "Big Buck Bunny - S01E01.mkv",
             "Big Buck Bunny - S01E01.mkv.par2",
@@ -107,12 +120,25 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
             "Big Buck Bunny - S01E01.mkv.vol03+04.par2"
         ]
     );
+    assert_eq!(
+        nzb.files().names().collect::<Vec<_>>(),
+        vec!["Big Buck Bunny - S01E01.mkv"]
+    );
+    assert_eq!(
+        nzb.par2().names().collect::<Vec<_>>(),
+        vec![
+            "Big Buck Bunny - S01E01.mkv.par2",
+            "Big Buck Bunny - S01E01.mkv.vol00+01.par2",
+            "Big Buck Bunny - S01E01.mkv.vol01+02.par2",
+            "Big Buck Bunny - S01E01.mkv.vol03+04.par2"
+        ]
+    );
     assert_eq!(nzb.posters().collect::<Vec<_>>(), vec!["John <nzb@nowhere.example>"]);
     assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["alt.binaries.boneless"]);
-    assert_eq!(nzb.par2_size(), 5_183_128);
-    assert_eq!(nzb.par2_percentage().floor(), 22.0);
+    assert_eq!(nzb.par2().size(), 5_183_128);
+    assert_eq!(nzb.par2().percentage().floor(), 22.0);
     assert_eq!(
-        nzb.file(),
+        nzb.files().primary(),
         &File::new(
             "John <nzb@nowhere.example>",
             Timestamp::from_second(1706440708).unwrap(),
@@ -163,24 +189,29 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     assert!(nzb.meta().tags().is_empty());
     assert_eq!(nzb.meta().category(), None);
 
-    assert_eq!(nzb.files().len(), 5);
-    assert!(!nzb.is_rar());
-    assert!(!nzb.is_obfuscated());
-    assert!(nzb.has_par2());
+    assert_eq!(nzb.entries().len(), 5);
+    assert_eq!(nzb.files().len(), 1);
+    assert_eq!(nzb.par2().len(), 4);
+    assert!(!nzb.files().is_rar());
+    assert!(!nzb.files().is_obfuscated());
+    assert!(!nzb.par2().is_empty());
     assert_eq!(nzb.size(), 20485917);
-    assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
-    assert_eq!(nzb.file().stem(), Some("Big Buck Bunny - S01E01"));
-    assert_eq!(nzb.file().extension(), Some("mkv"));
-    assert!(nzb.file().has_extension("mkv"));
-    assert!(nzb.file().has_extension(".MKv"));
-    assert!(!nzb.file().has_extension("..MKv"));
-    assert!(nzb.has_extension("mkv"));
-    assert!(nzb.has_extension(".MKv"));
-    assert!(!nzb.has_extension("..MKv"));
-    assert_eq!(nzb.file().posted_at(), Timestamp::from_second(1706440708).unwrap());
+    assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    assert_eq!(nzb.files().primary().stem(), Some("Big Buck Bunny - S01E01"));
+    assert_eq!(nzb.files().primary().extension(), Some("mkv"));
+    assert!(nzb.files().primary().has_extension("mkv"));
+    assert!(nzb.files().primary().has_extension(".MKv"));
+    assert!(!nzb.files().primary().has_extension("..MKv"));
+    assert!(nzb.files().has_extension("mkv"));
+    assert!(nzb.files().has_extension(".MKv"));
+    assert!(!nzb.files().has_extension("..MKv"));
+    assert_eq!(
+        nzb.files().primary().posted_at(),
+        Timestamp::from_second(1706440708).unwrap()
+    );
 
     assert_eq!(
-        nzb.par2_files().map(|f| f.subject()).collect::<Vec<_>>(),
+        nzb.par2().iter().map(|f| f.subject()).collect::<Vec<_>>(),
         vec![
             "[2/5] - \"Big Buck Bunny - S01E01.mkv.par2\" yEnc (1/1) 920",
             "[3/5] - \"Big Buck Bunny - S01E01.mkv.vol00+01.par2\" yEnc (1/2) 717788",
@@ -190,7 +221,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     );
 
     assert_eq!(
-        nzb.filenames().collect::<Vec<_>>(),
+        nzb.names().collect::<Vec<_>>(),
         vec![
             "Big Buck Bunny - S01E01.mkv",
             "Big Buck Bunny - S01E01.mkv.par2",
@@ -201,12 +232,15 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     );
     assert_eq!(nzb.posters().collect::<Vec<_>>(), vec!["John <nzb@nowhere.example>"]);
     assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["alt.binaries.boneless"]);
-    assert_eq!(nzb.par2_size(), 5_183_128);
-    assert_eq!(nzb.par2_percentage().floor(), 25.0);
-    assert!(nzb.file().segments().is_incomplete());
-    assert_eq!(nzb.file().segments().missing().collect::<Vec<_>>(), vec![11, 12, 13]);
+    assert_eq!(nzb.par2().size(), 5_183_128);
+    assert_eq!(nzb.par2().percentage().floor(), 25.0);
+    assert!(nzb.files().primary().segments().is_incomplete());
     assert_eq!(
-        nzb.file(),
+        nzb.files().primary().segments().missing().collect::<Vec<_>>(),
+        vec![11, 12, 13]
+    );
+    assert_eq!(
+        nzb.files().primary(),
         &File::new(
             "John <nzb@nowhere.example>",
             Timestamp::from_second(1706440708).unwrap(),
@@ -261,16 +295,16 @@ fn test_standard_ish_subject_with_no_quotes() {
     "#).unwrap();
 
     assert_eq!(
-        nzb.file().name(),
+        nzb.files().primary().name(),
         Some("[AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446].mkv")
     );
     assert_eq!(
-        nzb.file().stem(),
+        nzb.files().primary().stem(),
         Some("[AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446]")
     );
-    assert_eq!(nzb.file().extension(), Some("mkv"));
-    assert!(!nzb.file().is_par2());
-    assert!(!nzb.file().is_rar());
+    assert_eq!(nzb.files().primary().extension(), Some("mkv"));
+    assert!(!nzb.files().primary().is_par2());
+    assert!(!nzb.files().primary().is_rar());
 }
 
 #[test]
@@ -292,16 +326,16 @@ fn test_subsplease_nagataro_subject_with_no_quotes() {
     "#).unwrap();
 
     assert_eq!(
-        nzb.file().name(),
+        nzb.files().primary().name(),
         Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv")
     );
     assert_eq!(
-        nzb.file().stem(),
+        nzb.files().primary().stem(),
         Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065]")
     );
-    assert_eq!(nzb.file().extension(), Some("mkv"));
-    assert!(!nzb.file().is_par2());
-    assert!(!nzb.file().is_rar());
+    assert_eq!(nzb.files().primary().extension(), Some("mkv"));
+    assert!(!nzb.files().primary().is_par2());
+    assert!(!nzb.files().primary().is_rar());
 }
 
 #[test]
@@ -309,14 +343,14 @@ fn test_bad_subject() {
     let file = get_file("bad_subject.nzb");
     let nzb = Nzb::from_file(file).unwrap();
 
-    assert_eq!(nzb.file().name(), None);
-    assert_eq!(nzb.file().stem(), None);
-    assert_eq!(nzb.file().extension(), None);
-    assert!(!nzb.file().is_par2());
-    assert!(!nzb.file().is_rar());
-    assert!(!nzb.is_rar());
-    assert!(!nzb.has_par2());
-    assert!(nzb.is_obfuscated());
+    assert_eq!(nzb.files().primary().name(), None);
+    assert_eq!(nzb.files().primary().stem(), None);
+    assert_eq!(nzb.files().primary().extension(), None);
+    assert!(!nzb.files().primary().is_par2());
+    assert!(!nzb.files().primary().is_rar());
+    assert!(!nzb.files().is_rar());
+    assert!(nzb.par2().is_empty());
+    assert!(nzb.files().is_obfuscated());
 }
 
 #[test]
@@ -373,9 +407,9 @@ fn test_one_rar_file() {
     let file = get_file("one_rar_file.nzb");
     let nzb = Nzb::from_file(file).unwrap();
 
-    assert!(nzb.has_rar());
-    assert!(!nzb.is_rar());
-    assert!(!nzb.has_par2());
+    assert!(nzb.files().has_rar());
+    assert!(!nzb.files().is_rar());
+    assert!(nzb.par2().is_empty());
 }
 
 #[test]
@@ -383,7 +417,7 @@ fn test_multi_rar() {
     let file = get_file("multi_rar.nzb");
     let nzb = Nzb::from_file(file).unwrap();
 
-    assert!(nzb.has_rar());
-    assert!(nzb.is_rar());
-    assert!(!nzb.has_par2());
+    assert!(nzb.files().has_rar());
+    assert!(nzb.files().is_rar());
+    assert!(nzb.par2().is_empty());
 }
