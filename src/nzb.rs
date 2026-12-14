@@ -144,7 +144,7 @@ impl Nzb {
     ///         "#;
     ///     let nzb = Nzb::parse(xml)?;
     ///     println!("{:#?}", nzb);
-    ///     assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -172,7 +172,7 @@ impl Nzb {
     /// fn main() -> Result<(), NzbFromBytesError> {
     ///     let bytes = std::fs::read("tests/nzbs/big_buck_bunny.nzb").unwrap();
     ///     let nzb = Nzb::from_bytes(&bytes)?;
-    ///     assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -216,7 +216,7 @@ impl Nzb {
     /// fn main() -> Result<(), NzbFromFileError> {
     ///     let nzb = Nzb::from_file("tests/nzbs/big_buck_bunny.nzb")?;
     ///     println!("{:#?}", nzb);
-    ///     assert_eq!(nzb.file().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -241,10 +241,10 @@ impl Nzb {
         &self.files
     }
 
-    /// File objects representing the files included in the NZB.
+    /// Borrowed view over the non-`.par2` content files in the NZB.
     #[must_use]
-    pub fn files(&self) -> &[File] {
-        &self.files
+    pub fn files(&self) -> Files<'_> {
+        Files::new(&self.files[..self.split])
     }
 
     /// Borrowed view over the `.par2` repair files in the NZB.
@@ -253,78 +253,150 @@ impl Nzb {
         Par2(self)
     }
 
-    /// The main content file (episode, movie, etc) in the NZB.
-    /// This is determined by finding the largest non `par2` file in the NZB
-    /// (breaking size ties in favor of the first file) and may not always be accurate.
-    #[must_use]
-    pub fn file(&self) -> &File {
-        // self.files[..self.split] is guaranteed to be non-empty.
-        self.files[..self.split]
-            .iter()
-            .map(|file| (file, file.size()))
-            .reduce(|best, candidate| if candidate.1 > best.1 { candidate } else { best })
-            .map(|(file, _)| file)
-            .expect("NZB should have at least one non-`.par2` file")
-    }
-
     /// Total size of all the files in the NZB.
     #[must_use]
     pub fn size(&self) -> u64 {
         self.files.iter().map(File::size).sum()
     }
 
-    /// Iterator over unique file names across all the files in the NZB.
-    pub fn filenames(&self) -> impl Iterator<Item = &str> {
-        self.files
-            .iter()
-            .filter_map(|f| f.name())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    /// Iterator over file names across all entries in the NZB.
+    pub fn names(&self) -> impl DoubleEndedIterator<Item = &str> {
+        self.files.iter().filter_map(File::name)
     }
 
-    /// Iterator over unique posters across all the files in the NZB.
-    pub fn posters(&self) -> impl Iterator<Item = &str> {
-        self.files
-            .iter()
-            .map(|f| f.poster())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    /// Iterator over unique posters across all entries in the NZB.
+    pub fn posters(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
+        self.files.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
     }
 
-    /// Iterator over unique groups across all the files in the NZB.
-    pub fn groups(&self) -> impl Iterator<Item = &str> {
+    /// Iterator over unique groups across all entries in the NZB.
+    pub fn groups(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
         self.files
             .iter()
             .flat_map(|f| f.groups().iter().map(String::as_str))
             .collect::<BTreeSet<_>>()
             .into_iter()
     }
+}
 
-    /// Return [`true`] if any file in the NZB has the specified extension, [`false`] otherwise.
+/// Borrowed view over the non-empty, sorted non-`.par2` content files of an [`Nzb`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Files<'a>(&'a [File]);
+
+impl<'a> Files<'a> {
+    fn new(files: &'a [File]) -> Self {
+        debug_assert!(!files.is_empty());
+        Self(files)
+    }
+
+    /// Returns the underlying slice of content files.
+    #[must_use]
+    pub fn as_slice(&self) -> &'a [File] {
+        self.0
+    }
+
+    /// Returns an iterator over the content files.
+    pub fn iter(&self) -> slice::Iter<'a, File> {
+        self.0.iter()
+    }
+
+    /// Number of content files. Always at least `1`.
+    #[allow(clippy::len_without_is_empty)]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The main content file (episode, movie, etc.) in the NZB.
     ///
-    /// This method ensures consistent extension comparison
-    /// by normalizing the extension (removing any leading dot) and handling case-folding.
+    /// Determined by finding the largest non-`.par2` file, breaking size ties
+    /// in favor of the first file.
+    #[must_use]
+    pub fn primary(&self) -> &'a File {
+        self.0
+            .iter()
+            .map(|file| (file, file.size()))
+            .reduce(|best, candidate| if candidate.1 > best.1 { candidate } else { best })
+            .map(|(file, _)| file)
+            .expect("files should be non-empty")
+    }
+
+    /// Total size of all content files in bytes.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.0.iter().map(File::size).sum()
+    }
+
+    /// Iterator over file names across the content files.
+    pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
+        self.0.iter().filter_map(File::name)
+    }
+
+    /// Iterator over unique posters across the content files.
+    pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
+        self.0.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
+    }
+
+    /// Iterator over unique groups across the content files.
+    pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
+        self.0
+            .iter()
+            .flat_map(|f| f.groups().iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+    }
+
+    /// Returns [`true`] if any content file has the specified extension.
+    ///
+    /// Compares case-insensitively after stripping a single leading dot from `ext`.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.files.iter().any(|f| f.has_extension(ext.as_ref()))
+        let ext = ext.as_ref();
+        self.0.iter().any(|f| f.has_extension(ext))
     }
 
-    /// Return [`true`] if any file in the NZB is a `.rar` file, [`false`] otherwise.
-    #[must_use]
-    pub fn has_rar(&self) -> bool {
-        self.files.iter().any(File::is_rar)
-    }
-
-    /// Return [`true`] if every file in the NZB is a `.rar` file, [`false`] otherwise.
+    /// Returns [`true`] if every content file is a `.rar` file.
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.files.iter().all(File::is_rar)
+        self.0.iter().all(File::is_rar)
     }
 
-    /// Return [`true`] if any file in the NZB is obfuscated, [`false`] otherwise.
+    /// Returns [`true`] if any content file is obfuscated.
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        self.files.iter().any(File::is_obfuscated)
+        self.0.iter().any(File::is_obfuscated)
+    }
+}
+
+impl AsRef<[File]> for Files<'_> {
+    fn as_ref(&self) -> &[File] {
+        self.0
+    }
+}
+
+impl<I: SliceIndex<[File]>> Index<I> for Files<'_> {
+    type Output = I::Output;
+
+    fn index(&self, index: I) -> &Self::Output {
+        &self.0[index]
+    }
+}
+
+impl<'a> IntoIterator for Files<'a> {
+    type Item = &'a File;
+    type IntoIter = slice::Iter<'a, File>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &Files<'a> {
+    type Item = &'a File;
+    type IntoIter = slice::Iter<'a, File>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
     }
 }
 
@@ -467,28 +539,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_file_picks_first_largest_on_size_tie() {
+    fn test_primary_picks_first_largest_on_size_tie() {
         let nzb = Nzb::parse(
             r#"
             <nzb>
                 <file poster="poster" date="1071674882" subject="[1/3] - &quot;movie.part01.rar&quot; yEnc (1/1) 500">
-                    <groups><group>alt.binaries.test</group></groups>
-                    <segments><segment bytes="500" number="1">p1@example</segment></segments>
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="500" number="1">p1@example</segment>
+                    </segments>
                 </file>
                 <file poster="poster" date="1071674882" subject="[2/3] - &quot;movie.part02.rar&quot; yEnc (1/1) 500">
-                    <groups><group>alt.binaries.test</group></groups>
-                    <segments><segment bytes="500" number="1">p2@example</segment></segments>
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="500" number="1">p2@example</segment>
+                    </segments>
                 </file>
                 <file poster="poster" date="1071674882" subject="[3/3] - &quot;movie.part03.rar&quot; yEnc (1/1) 200">
-                    <groups><group>alt.binaries.test</group></groups>
-                    <segments><segment bytes="200" number="1">p3@example</segment></segments>
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="200" number="1">p3@example</segment>
+                    </segments>
                 </file>
             </nzb>
             "#,
         )
         .unwrap();
 
-        assert_eq!(nzb.file().name(), Some("movie.part01.rar"));
+        assert_eq!(nzb.files().primary().name(), Some("movie.part01.rar"));
     }
 
     #[test]
@@ -517,7 +601,7 @@ mod tests {
     fn test_from_bytes_plain_utf8() {
         let bytes = fs::read("tests/nzbs/spec_example.nzb").unwrap();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.file().name(), Some("abc-mr2a.r01"));
+        assert_eq!(nzb.files().primary().name(), Some("abc-mr2a.r01"));
     }
 
     #[test]
@@ -531,7 +615,7 @@ mod tests {
     fn test_from_bytes_gzip() {
         let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.file().name(), Some("abc-mr2a.r01"));
+        assert_eq!(nzb.files().primary().name(), Some("abc-mr2a.r01"));
     }
 
     #[cfg(feature = "gzip")]
@@ -607,11 +691,36 @@ mod tests {
         let nzb = Nzb::new(Meta::new(), [par2_vol, mkv, par2_first, nfo]).unwrap();
 
         // Entries are partitioned: content files sorted first, then par2 files sorted.
-        let entry_names: Vec<_> = nzb.entries().iter().filter_map(File::name).collect();
         assert_eq!(
-            entry_names,
+            nzb.names().collect::<Vec<_>>(),
             vec!["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
         );
+        assert_eq!(
+            nzb.names().rev().collect::<Vec<_>>(),
+            vec!["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
+        );
+        assert_eq!(nzb.entries().len(), 4);
+        assert_eq!(nzb.size(), 1350);
+        assert_eq!(nzb.posters().len(), 3);
+        assert_eq!(nzb.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo", "p-par"]);
+        assert_eq!(nzb.groups().len(), 3);
+        assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo", "g.par"]);
+
+        let files = nzb.files();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files.size(), 1050);
+        assert_eq!(files.primary().name(), Some("movie.mkv"));
+        assert_eq!(files[0].name(), Some("movie.nfo"));
+        assert_eq!(files[..2].len(), 2);
+        assert_eq!(files.as_ref().len(), 2);
+        assert_eq!(files.into_iter().count(), 2);
+        assert_eq!((&files).into_iter().count(), 2);
+        assert!(files.has_extension("mkv"));
+        assert!(!files.has_extension("par2"));
+        let file_names = nzb.files().names();
+        assert_eq!(file_names.collect::<Vec<_>>(), vec!["movie.nfo", "movie.mkv"]);
+        assert_eq!(files.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo"]);
+        assert_eq!(files.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo"]);
 
         let par2 = nzb.par2();
         assert!(!par2.is_empty());

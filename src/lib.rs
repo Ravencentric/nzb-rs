@@ -14,5 +14,5 @@ pub use crate::errors::{
 };
 pub use crate::file::File;
 pub use crate::meta::{Meta, MetaBuilder};
-pub use crate::nzb::{Nzb, Par2};
+pub use crate::nzb::{Files, Nzb, Par2};
 pub use crate::segment::{Segment, Segments};
