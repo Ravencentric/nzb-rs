@@ -1,8 +1,13 @@
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
+use std::fmt;
 use std::fs;
+use std::hash::{Hash, Hasher};
 #[cfg(feature = "gzip")]
 use std::io::Read;
+use std::ops::Index;
 use std::path::Path;
+use std::slice::{self, SliceIndex};
 use std::str::FromStr;
 
 #[cfg(feature = "gzip")]
@@ -33,11 +38,22 @@ fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
 }
 
 /// Represents an NZB.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Nzb {
     meta: Meta,
     files: Vec<File>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    par2_start: usize,
+}
+
+impl fmt::Debug for Nzb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Nzb")
+            .field("meta", &self.meta)
+            .field("files", &self.files)
+            .finish()
+    }
 }
 
 #[cfg(feature = "serde")]
@@ -88,13 +104,17 @@ impl Nzb {
             return Err(NzbError::MissingFiles);
         }
 
-        if files.iter().all(File::is_par2) {
+        files.sort_by(|a, b| a.is_par2().cmp(&b.is_par2()).then_with(|| a.cmp(b)));
+        let par2_start = files.partition_point(|f| !f.is_par2());
+        if par2_start == 0 {
             return Err(NzbError::OnlyPar2Files);
         }
 
-        files.sort();
-
-        Ok(Self { meta, files })
+        Ok(Self {
+            meta,
+            files,
+            par2_start,
+        })
     }
     /// Parses a string into an [`Nzb`] instance.
     ///
@@ -219,10 +239,22 @@ impl Nzb {
         &self.meta
     }
 
+    /// All `<file>` entries in the NZB, with non-`.par2` content files first followed by `.par2` files.
+    #[must_use]
+    pub fn entries(&self) -> &[File] {
+        &self.files
+    }
+
     /// File objects representing the files included in the NZB.
     #[must_use]
     pub fn files(&self) -> &[File] {
         &self.files
+    }
+
+    /// Borrowed view over the `.par2` repair files in the NZB.
+    #[must_use]
+    pub fn par2(&self) -> Par2<'_> {
+        Par2(self)
     }
 
     /// The main content file (episode, movie, etc) in the NZB.
@@ -230,10 +262,9 @@ impl Nzb {
     /// (breaking size ties in favor of the first file) and may not always be accurate.
     #[must_use]
     pub fn file(&self) -> &File {
-        // self.files is guaranteed to have at least one non-`.par2` file.
-        self.files
+        // self.files[..self.par2_start] is guaranteed to be non-empty.
+        self.files[..self.par2_start]
             .iter()
-            .filter(|file| !file.is_par2())
             .map(|file| (file, file.size()))
             .reduce(|best, candidate| if candidate.1 > best.1 { candidate } else { best })
             .map(|(file, _)| file)
@@ -273,32 +304,6 @@ impl Nzb {
             .into_iter()
     }
 
-    /// Iterator over `.par2` files in the NZB.
-    pub fn par2_files(&self) -> impl Iterator<Item = &File> {
-        self.files.iter().filter(|f| f.is_par2())
-    }
-
-    /// Total size of all the `.par2` files.
-    #[must_use]
-    pub fn par2_size(&self) -> u64 {
-        self.files
-            .iter()
-            .filter_map(|f| if f.is_par2() { Some(f.size()) } else { None })
-            .sum()
-    }
-
-    /// Percentage of the size of all the `.par2` files relative to the total size.
-    ///
-    /// Returns `0.0` if the total size is `0`.
-    #[must_use]
-    pub fn par2_percentage(&self) -> f64 {
-        let total = self.size();
-        if total == 0 {
-            return 0.0;
-        }
-        (self.par2_size() as f64 / total as f64) * 100.0
-    }
-
     /// Return [`true`] if any file in the NZB has the specified extension, [`false`] otherwise.
     ///
     /// This method ensures consistent extension comparison
@@ -306,12 +311,6 @@ impl Nzb {
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         self.files.iter().any(|f| f.has_extension(ext.as_ref()))
-    }
-
-    /// Return [`true`] if there's at least one `.par2` file in the NZB, [`false`] otherwise.
-    #[must_use]
-    pub fn has_par2(&self) -> bool {
-        self.files.iter().any(File::is_par2)
     }
 
     /// Return [`true`] if any file in the NZB is a `.rar` file, [`false`] otherwise.
@@ -330,6 +329,140 @@ impl Nzb {
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.files.iter().any(File::is_obfuscated)
+    }
+}
+
+/// Borrowed view over the sorted `.par2` repair files of an [`Nzb`].
+#[derive(Copy, Clone)]
+pub struct Par2<'a>(&'a Nzb);
+
+impl<'a> Par2<'a> {
+    /// Returns the underlying slice of `.par2` files.
+    #[must_use]
+    pub fn as_slice(&self) -> &'a [File] {
+        &self.0.files[self.0.par2_start..]
+    }
+
+    /// Returns an iterator over the `.par2` files.
+    pub fn iter(&self) -> slice::Iter<'a, File> {
+        self.as_slice().iter()
+    }
+
+    /// Number of `.par2` files.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.as_slice().len()
+    }
+
+    /// Returns [`true`] if the NZB contains no `.par2` files.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.as_slice().is_empty()
+    }
+
+    /// Total size of all `.par2` files in bytes.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.as_slice().iter().map(File::size).sum()
+    }
+
+    /// Percentage of the total NZB size made up by `.par2` files.
+    ///
+    /// Returns `0.0` if the total NZB size is `0`.
+    #[must_use]
+    pub fn percentage(&self) -> f64 {
+        let total = self.0.size();
+        if total == 0 {
+            return 0.0;
+        }
+        (self.size() as f64 / total as f64) * 100.0
+    }
+
+    /// Iterator over file names across the `.par2` files.
+    pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
+        self.as_slice().iter().filter_map(File::name)
+    }
+
+    /// Iterator over unique posters across the `.par2` files.
+    pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
+        self.as_slice()
+            .iter()
+            .map(File::poster)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+    }
+
+    /// Iterator over unique groups across the `.par2` files.
+    pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
+        self.as_slice()
+            .iter()
+            .flat_map(|f| f.groups().iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+    }
+}
+
+impl fmt::Debug for Par2<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Par2").field(&self.as_slice()).finish()
+    }
+}
+
+impl PartialEq for Par2<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
+impl Eq for Par2<'_> {}
+
+impl PartialOrd for Par2<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Par2<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_slice().cmp(other.as_slice())
+    }
+}
+
+impl Hash for Par2<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_slice().hash(state);
+    }
+}
+
+impl AsRef<[File]> for Par2<'_> {
+    fn as_ref(&self) -> &[File] {
+        self.as_slice()
+    }
+}
+
+impl<I: SliceIndex<[File]>> Index<I> for Par2<'_> {
+    type Output = I::Output;
+
+    fn index(&self, index: I) -> &Self::Output {
+        &self.as_slice()[index]
+    }
+}
+
+impl<'a> IntoIterator for Par2<'a> {
+    type Item = &'a File;
+    type IntoIter = slice::Iter<'a, File>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+impl<'a> IntoIterator for &Par2<'a> {
+    type Item = &'a File;
+    type IntoIter = slice::Iter<'a, File>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
     }
 }
 
@@ -381,7 +514,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(nzb.size(), 0);
-        assert_eq!(nzb.par2_percentage(), 0.0);
+        assert_eq!(nzb.par2().percentage(), 0.0);
     }
 
     #[test]
@@ -454,20 +587,81 @@ mod tests {
     }
 
     #[test]
-    fn test_nzb_new_validation_and_sorting() {
+    fn test_nzb_new_validation_partitioning_and_par2_view() {
         use crate::Segment;
         use jiff::Timestamp;
 
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let seg = Segment::new(100, 1, "id@example").unwrap();
-        let par2 = File::new("poster", ts, "[2/2] - \"movie.par2\"", ["g"], [seg.clone()]).unwrap();
-        let mkv = File::new("poster", ts, "[1/2] - \"movie.mkv\"", ["g"], [seg]).unwrap();
+        let make_file = |poster: &str, subject: &str, group: &str, size: u32| {
+            let seg = Segment::new(size, 1, "id@example").unwrap();
+            File::new(poster, ts, subject, [group], [seg]).unwrap()
+        };
+
+        let par2_first = make_file("p-par", "[1/4] - \"movie.par2\"", "g.par", 100);
+        let par2_vol = make_file("p-par", "[3/4] - \"movie.vol00+01.par2\"", "g.par", 200);
+        let mkv = make_file("p-main", "[4/4] - \"movie.mkv\"", "g.main", 1000);
+        let nfo = make_file("p-nfo", "[2/4] - \"movie.nfo\"", "g.nfo", 50);
 
         assert_eq!(Nzb::new(Meta::new(), []), Err(NzbError::MissingFiles));
-        assert_eq!(Nzb::new(Meta::new(), [par2.clone()]), Err(NzbError::OnlyPar2Files));
+        assert_eq!(
+            Nzb::new(Meta::new(), [par2_first.clone()]),
+            Err(NzbError::OnlyPar2Files)
+        );
 
-        let nzb = Nzb::new(Meta::new(), [par2, mkv]).unwrap();
-        assert_eq!(nzb.files()[0].name(), Some("movie.mkv"));
-        assert_eq!(nzb.files()[1].name(), Some("movie.par2"));
+        let nzb = Nzb::new(Meta::new(), [par2_vol, mkv, par2_first, nfo]).unwrap();
+
+        // Entries are partitioned: content files sorted first, then par2 files sorted.
+        let entry_names: Vec<_> = nzb.entries().iter().filter_map(File::name).collect();
+        assert_eq!(
+            entry_names,
+            vec!["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
+        );
+
+        let par2 = nzb.par2();
+        assert!(!par2.is_empty());
+        assert_eq!(par2.len(), 2);
+        assert_eq!(par2.size(), 300);
+        assert!((par2.percentage() - (300.0 / 1350.0 * 100.0)).abs() < 1e-12);
+        assert_eq!(par2[0].name(), Some("movie.par2"));
+        assert_eq!(par2[1..2].len(), 1);
+        assert_eq!(par2.as_ref().len(), 2);
+        assert_eq!(par2.into_iter().count(), 2);
+        assert_eq!((&par2).into_iter().count(), 2);
+
+        let par2_names = nzb.par2().names();
+        assert_eq!(
+            par2_names.collect::<Vec<_>>(),
+            vec!["movie.par2", "movie.vol00+01.par2"]
+        );
+        assert_eq!(
+            par2.names().rev().collect::<Vec<_>>(),
+            vec!["movie.vol00+01.par2", "movie.par2"]
+        );
+        assert_eq!(par2.posters().collect::<Vec<_>>(), vec!["p-par"]);
+        assert_eq!(par2.groups().collect::<Vec<_>>(), vec!["g.par"]);
+
+        // Debug omits internal partition offset and Par2 formats as a tuple of its slice.
+        assert!(!format!("{nzb:?}").contains("par2_start"));
+        assert!(format!("{par2:?}").starts_with("Par2(["));
+    }
+
+    #[test]
+    fn test_empty_par2_view() {
+        use crate::Segment;
+        use jiff::Timestamp;
+
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let seg = Segment::new(500, 1, "id@example").unwrap();
+        let mkv = File::new("poster", ts, "\"movie.mkv\"", ["g"], [seg]).unwrap();
+        let nzb = Nzb::new(Meta::new(), [mkv]).unwrap();
+
+        let par2 = nzb.par2();
+        assert!(par2.is_empty());
+        assert_eq!(par2.len(), 0);
+        assert_eq!(par2.size(), 0);
+        assert_eq!(par2.percentage(), 0.0);
+        assert_eq!(par2.names().count(), 0);
+        assert_eq!(par2.posters().len(), 0);
+        assert_eq!(par2.groups().len(), 0);
     }
 }
