@@ -37,26 +37,6 @@ fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
     Ok(decompressed)
 }
 
-fn slice_size(files: &[File]) -> u64 {
-    files.iter().map(File::size).sum()
-}
-
-fn slice_names(files: &[File]) -> impl DoubleEndedIterator<Item = &str> {
-    files.iter().filter_map(File::name)
-}
-
-fn slice_posters(files: &[File]) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-    files.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
-}
-
-fn slice_groups(files: &[File]) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-    files
-        .iter()
-        .flat_map(|f| f.groups().iter().map(String::as_str))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-}
-
 /// Represents an NZB.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -276,22 +256,26 @@ impl Nzb {
     /// Total size of all the files in the NZB.
     #[must_use]
     pub fn size(&self) -> u64 {
-        slice_size(&self.files)
+        self.files.iter().map(File::size).sum()
     }
 
     /// Iterator over file names across all entries in the NZB.
     pub fn names(&self) -> impl DoubleEndedIterator<Item = &str> {
-        slice_names(&self.files)
+        self.files.iter().filter_map(File::name)
     }
 
     /// Iterator over unique posters across all entries in the NZB.
     pub fn posters(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-        slice_posters(&self.files)
+        self.files.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
     }
 
     /// Iterator over unique groups across all entries in the NZB.
     pub fn groups(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-        slice_groups(&self.files)
+        self.files
+            .iter()
+            .flat_map(|f| f.groups().iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
     }
 }
 
@@ -340,22 +324,26 @@ impl<'a> Files<'a> {
     /// Total size of all content files in bytes.
     #[must_use]
     pub fn size(&self) -> u64 {
-        slice_size(self.0)
+        self.0.iter().map(File::size).sum()
     }
 
     /// Iterator over file names across the content files.
     pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
-        slice_names(self.0)
+        self.0.iter().filter_map(File::name)
     }
 
     /// Iterator over unique posters across the content files.
     pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        slice_posters(self.0)
+        self.0.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
     }
 
     /// Iterator over unique groups across the content files.
     pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        slice_groups(self.0)
+        self.0
+            .iter()
+            .flat_map(|f| f.groups().iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
     }
 
     /// Returns [`true`] if any content file has the specified extension.
@@ -449,7 +437,7 @@ impl<'a> Par2<'a> {
     /// Total size of all `.par2` files in bytes.
     #[must_use]
     pub fn size(&self) -> u64 {
-        slice_size(self.as_slice())
+        self.as_slice().iter().map(File::size).sum()
     }
 
     /// Percentage of the total NZB size made up by `.par2` files.
@@ -466,17 +454,25 @@ impl<'a> Par2<'a> {
 
     /// Iterator over file names across the `.par2` files.
     pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
-        slice_names(self.as_slice())
+        self.as_slice().iter().filter_map(File::name)
     }
 
     /// Iterator over unique posters across the `.par2` files.
     pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        slice_posters(self.as_slice())
+        self.as_slice()
+            .iter()
+            .map(File::poster)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
     }
 
     /// Iterator over unique groups across the `.par2` files.
     pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        slice_groups(self.as_slice())
+        self.as_slice()
+            .iter()
+            .flat_map(|f| f.groups().iter().map(String::as_str))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
     }
 }
 
