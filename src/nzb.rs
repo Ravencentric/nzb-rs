@@ -359,23 +359,23 @@ impl<'a> Files<'a> {
     /// (or more than 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        let mut total_size: u128 = 0;
-        let mut rar_size: u128 = 0;
+        let mut rar_size: u64 = 0;
+        let mut other_size: u64 = 0;
         let mut rar_count: usize = 0;
 
         for file in self.0 {
-            let size = u128::from(file.size());
-            total_size += size;
             if file.is_rar() {
-                rar_size += size;
+                rar_size = rar_size.saturating_add(file.size());
                 rar_count += 1;
+            } else {
+                other_size = other_size.saturating_add(file.size());
             }
         }
 
-        if total_size == 0 {
-            rar_count * 2 > self.0.len()
+        if rar_size == 0 && other_size == 0 {
+            rar_count > self.0.len() - rar_count
         } else {
-            rar_size * 2 > total_size
+            rar_size > other_size
         }
     }
 
@@ -383,23 +383,23 @@ impl<'a> Files<'a> {
     /// (or at least 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        let mut total_size: u128 = 0;
-        let mut obfuscated_size: u128 = 0;
+        let mut obfuscated_size: u64 = 0;
+        let mut other_size: u64 = 0;
         let mut obfuscated_count: usize = 0;
 
         for file in self.0 {
-            let size = u128::from(file.size());
-            total_size += size;
             if file.is_obfuscated() {
-                obfuscated_size += size;
+                obfuscated_size = obfuscated_size.saturating_add(file.size());
                 obfuscated_count += 1;
+            } else {
+                other_size = other_size.saturating_add(file.size());
             }
         }
 
-        if total_size == 0 {
-            obfuscated_count * 2 >= self.0.len()
+        if obfuscated_size == 0 && other_size == 0 {
+            obfuscated_count >= self.0.len() - obfuscated_count
         } else {
-            obfuscated_size * 2 >= total_size
+            obfuscated_size >= other_size
         }
     }
 }
