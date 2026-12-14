@@ -355,12 +355,6 @@ impl<'a> Files<'a> {
         self.0.iter().any(|f| f.has_extension(ext))
     }
 
-    /// Returns [`true`] if any content file is a `.rar` file.
-    #[must_use]
-    pub fn has_rar(&self) -> bool {
-        self.0.iter().any(File::is_rar)
-    }
-
     /// Returns [`true`] if every content file is a `.rar` file.
     #[must_use]
     pub fn is_rar(&self) -> bool {

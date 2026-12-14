@@ -407,7 +407,7 @@ fn test_one_rar_file() {
     let file = get_file("one_rar_file.nzb");
     let nzb = Nzb::from_file(file).unwrap();
 
-    assert!(nzb.files().has_rar());
+    assert!(nzb.files().iter().any(File::is_rar));
     assert!(!nzb.files().is_rar());
     assert!(nzb.par2().is_empty());
 }
@@ -417,7 +417,6 @@ fn test_multi_rar() {
     let file = get_file("multi_rar.nzb");
     let nzb = Nzb::from_file(file).unwrap();
 
-    assert!(nzb.files().has_rar());
     assert!(nzb.files().is_rar());
     assert!(nzb.par2().is_empty());
 }
