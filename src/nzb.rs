@@ -355,16 +355,52 @@ impl<'a> Files<'a> {
         self.0.iter().any(|f| f.has_extension(ext))
     }
 
-    /// Returns [`true`] if every content file is a `.rar` file.
+    /// Returns [`true`] if `.rar` files make up more than 50% of the content size
+    /// (or more than 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.0.iter().all(File::is_rar)
+        let mut total_size: u128 = 0;
+        let mut rar_size: u128 = 0;
+        let mut rar_count: usize = 0;
+
+        for file in self.0 {
+            let size = u128::from(file.size());
+            total_size += size;
+            if file.is_rar() {
+                rar_size += size;
+                rar_count += 1;
+            }
+        }
+
+        if total_size == 0 {
+            rar_count * 2 > self.0.len()
+        } else {
+            rar_size * 2 > total_size
+        }
     }
 
-    /// Returns [`true`] if any content file is obfuscated.
+    /// Returns [`true`] if obfuscated files make up at least 50% of the content size
+    /// (or at least 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        self.0.iter().any(File::is_obfuscated)
+        let mut total_size: u128 = 0;
+        let mut obfuscated_size: u128 = 0;
+        let mut obfuscated_count: usize = 0;
+
+        for file in self.0 {
+            let size = u128::from(file.size());
+            total_size += size;
+            if file.is_obfuscated() {
+                obfuscated_size += size;
+                obfuscated_count += 1;
+            }
+        }
+
+        if total_size == 0 {
+            obfuscated_count * 2 >= self.0.len()
+        } else {
+            obfuscated_size * 2 >= total_size
+        }
     }
 }
 
@@ -768,5 +804,124 @@ mod tests {
         assert_eq!(par2.names().count(), 0);
         assert_eq!(par2.posters().len(), 0);
         assert_eq!(par2.groups().len(), 0);
+    }
+
+    #[test]
+    fn test_files_is_rar_byte_weighted_and_zero_fallback() {
+        use crate::Segment;
+        use jiff::Timestamp;
+
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let make_file = |subject: &str, size: u32| {
+            let seg = Segment::new(size, 1, "id@example").unwrap();
+            File::new("poster", ts, subject, ["g"], [seg]).unwrap()
+        };
+
+        // Scene RAR release with small .nfo and .par2 files.
+        let scene = Nzb::new(
+            Meta::new(),
+            [
+                make_file("[1/4] - \"release.rar\"", 500_000),
+                make_file("[2/4] - \"release.r00\"", 500_000),
+                make_file("[3/4] - \"release.nfo\"", 2_000),
+                make_file("[4/4] - \"release.par2\"", 200_000),
+            ],
+        )
+        .unwrap();
+        assert!(scene.files().is_rar());
+
+        // Exact 50/50 byte split is not a strict majority.
+        let half = Nzb::new(
+            Meta::new(),
+            [make_file("\"archive.rar\"", 100), make_file("\"video.mkv\"", 100)],
+        )
+        .unwrap();
+        assert!(!half.files().is_rar());
+
+        // Zero-size fallback uses strict count majority (> 50%).
+        let zero_tie = Nzb::new(
+            Meta::new(),
+            [make_file("\"archive.rar\"", 0), make_file("\"video.mkv\"", 0)],
+        )
+        .unwrap();
+        assert!(!zero_tie.files().is_rar());
+
+        let zero_majority = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"archive.rar\"", 0),
+                make_file("\"archive.r00\"", 0),
+                make_file("\"release.nfo\"", 0),
+            ],
+        )
+        .unwrap();
+        assert!(zero_majority.files().is_rar());
+    }
+
+    #[test]
+    fn test_files_is_obfuscated_byte_weighted_and_zero_fallback() {
+        use crate::Segment;
+        use jiff::Timestamp;
+
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let make_file = |subject: &str, size: u32| {
+            let seg = Segment::new(size, 1, "id@example").unwrap();
+            File::new("poster", ts, subject, ["g"], [seg]).unwrap()
+        };
+
+        // Mostly readable payload with one tiny obfuscated file is not obfuscated.
+        let mostly_clean = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 10_000),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 100),
+            ],
+        )
+        .unwrap();
+        assert!(!mostly_clean.files().is_obfuscated());
+
+        // Mostly obfuscated payload with a tiny readable .nfo is obfuscated.
+        let mostly_obf = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 10_000),
+                make_file("\"Big Buck Bunny - S01E01.nfo\"", 100),
+            ],
+        )
+        .unwrap();
+        assert!(mostly_obf.files().is_obfuscated());
+
+        // Exact 50/50 byte split is obfuscated (>= 50%).
+        let half = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 100),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 100),
+            ],
+        )
+        .unwrap();
+        assert!(half.files().is_obfuscated());
+
+        // Zero-size fallback uses >= 50% of count.
+        let zero_half = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 0),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
+            ],
+        )
+        .unwrap();
+        assert!(zero_half.files().is_obfuscated());
+
+        let zero_minority = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 0),
+                make_file("\"Big Buck Bunny - S01E02.mkv\"", 0),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
+            ],
+        )
+        .unwrap();
+        assert!(!zero_minority.files().is_obfuscated());
     }
 }
