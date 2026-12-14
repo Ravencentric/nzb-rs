@@ -385,7 +385,6 @@ pub(crate) fn file_number(subject: &str) -> Option<(u32, u32)> {
 mod tests {
     use std::path::Path;
 
-    use rand::seq::SliceRandom;
     use rstest::rstest;
 
     use super::*;
@@ -843,17 +842,22 @@ mod tests {
             r#"[71/141] - "index.bdmv" yEnc (1/1) 280"#,
         ];
 
-        let mut randomized = control.clone();
+        let mut shuffled = control.clone();
+        let mut state: u64 = 0x5eed_cafe_beef_1234;
+        for i in (1..shuffled.len()).rev() {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let j = (state as usize) % (i + 1);
+            shuffled.swap(i, j);
+        }
 
-        let mut rng = rand::rng();
-        randomized.shuffle(&mut rng);
-
-        let mut sorted_by = randomized.clone();
-        let mut sorted_by_key = randomized.clone();
+        let mut sorted_by = shuffled.clone();
+        let mut sorted_by_key = shuffled.clone();
         sorted_by.sort_by(|a, b| file_number(a).cmp(&file_number(b)).then_with(|| a.cmp(b)));
         sorted_by_key.sort_by_key(|s| file_number(s));
 
-        assert_ne!(randomized, control);
+        assert_ne!(shuffled, control);
         assert_eq!(sorted_by, control);
         assert_eq!(sorted_by_key, control);
         assert_eq!(sorted_by, sorted_by_key);
