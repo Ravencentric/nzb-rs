@@ -446,3 +446,39 @@ fn test_file_error_reports_index() {
         }
     );
 }
+
+#[test]
+fn test_invalid_xml_declaration() {
+    let cases = [
+        r#"
+        <?xml?>
+        <nzb></nzb>
+        "#,
+        r#"
+        <?xml version="1.0" foo="bar"?>
+        <nzb></nzb>
+        "#,
+    ];
+
+    for case in cases {
+        assert_eq!(Nzb::parse(case).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
+    }
+}
+
+#[test]
+fn test_invalid_doctype() {
+    let cases = [
+        r#"
+        <!DOCTYPE nzb [ <!ELEMENT nzb ANY> ]>
+        <nzb></nzb>
+        "#,
+        r#"
+        <!DOCTYPE html>
+        <nzb></nzb>
+        "#,
+    ];
+
+    for case in cases {
+        assert_eq!(Nzb::parse(case).unwrap_err(), NzbParseError::InvalidDoctype);
+    }
+}

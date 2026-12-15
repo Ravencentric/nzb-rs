@@ -70,6 +70,14 @@ pub enum NzbParseError {
     #[error("The NZB document is not valid XML and could not be parsed: {0}")]
     XmlSyntax(String),
 
+    /// Indicates that the NZB document has an invalid or unsupported XML declaration.
+    #[error("The NZB document has an invalid or unsupported XML declaration.")]
+    InvalidXmlDeclaration,
+
+    /// Indicates that the NZB document has an invalid or unsupported `DOCTYPE` declaration.
+    #[error("The NZB document has an invalid or unsupported DOCTYPE declaration.")]
+    InvalidDoctype,
+
     /// Indicates that the XML root element is not `'nzb'`.
     #[error("The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.")]
     InvalidRootElement,
@@ -116,12 +124,6 @@ pub enum NzbParseError {
         It must include at least one non-`.par2` file."
     )]
     OnlyPar2Files,
-}
-
-impl From<roxmltree::Error> for NzbParseError {
-    fn from(error: roxmltree::Error) -> Self {
-        NzbParseError::XmlSyntax(error.to_string())
-    }
 }
 
 /// Represents errors that can occur when parsing an NZB from raw bytes.
