@@ -1,7 +1,6 @@
 use std::{path::PathBuf, vec};
 
-use jiff::Timestamp;
-use nzb_rs::{File, Nzb, Segment};
+use nzb_rs::{File, Nzb, Segment, Timestamp};
 use rstest::rstest;
 
 fn get_file(name: &str) -> PathBuf {
@@ -46,8 +45,8 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert_eq!(
         nzb.files()[0].segments().as_slice(),
         [
-            Segment::new(102_394, 1, "123456789abcdef@news.newzbin.com").unwrap(),
-            Segment::new(4_501, 2, "987654321fedbca@news.newzbin.com").unwrap(),
+            Segment::new(1, 102_394, "123456789abcdef@news.newzbin.com").unwrap(),
+            Segment::new(2, 4_501, "987654321fedbca@news.newzbin.com").unwrap(),
         ]
     );
     assert_eq!(
@@ -145,30 +144,30 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             vec!["alt.binaries.boneless"],
             vec![
-                Segment::new(739067, 1, "9cacde4c986547369becbf97003fb2c5-9483514693959@example").unwrap(),
-                Segment::new(739549, 2, "70a3a038ce324e618e2751e063d6a036-7285710986748@example").unwrap(),
-                Segment::new(739728, 3, "a209875cefd44440aa91590508b48f5b-4625756912881@example").unwrap(),
-                Segment::new(739664, 4, "44057720ed4e45e4bce21d53249d03f8-8250738040266@example").unwrap(),
-                Segment::new(739645, 5, "cfc13d14583c484483aa49ac420bad27-9491395432062@example").unwrap(),
-                Segment::new(739538, 6, "5e90857531be401e9d0b632221fe2fb7-9854527985639@example").unwrap(),
-                Segment::new(739708, 7, "c33a2bba79494840a09d750b19d3b287-2550637855678@example").unwrap(),
-                Segment::new(739490, 8, "38006019d94f4ecc8f19c389c00f1ebe-7841585708380@example").unwrap(),
-                Segment::new(739667, 9, "b75a2425bef24fd5affb00dc3db789f6-7051027232703@example").unwrap(),
-                Segment::new(739540, 10, "79a027e3bfde458ea2bd0db1632fc84e-7270120407913@example").unwrap(),
-                Segment::new(739657, 11, "fb2bd74e1257487a9240ef0cf81765cc-7147741101314@example").unwrap(),
-                Segment::new(739647, 12, "d39ca8be78c34e3fa6f3211f1b397b3a-4725950858191@example").unwrap(),
-                Segment::new(739668, 13, "a4c15599055848dda1eff3b6b406fa78-8111735210252@example").unwrap(),
-                Segment::new(739721, 14, "2f1cec363ed24584b4127af86ac312ad-7204153818612@example").unwrap(),
-                Segment::new(739740, 15, "30ff3514896543a8ac91ec80346a5d40-9134304686352@example").unwrap(),
-                Segment::new(739538, 16, "1f75cfa20d884b5b972cfd2e9ebef249-8919850122587@example").unwrap(),
-                Segment::new(739646, 17, "8e22b0f973de4393a0a30ab094565316-6722799721412@example").unwrap(),
-                Segment::new(739610, 18, "faddf83650cc4de1a8bee68cffca40a1-5979589815618@example").unwrap(),
-                Segment::new(739514, 19, "6b8c23e43d4240da812b547babdc0423-6409257710918@example").unwrap(),
-                Segment::new(739920, 20, "802bd0dcef134ac690044e0a09fece60-8492061912475@example").unwrap(),
-                Segment::new(739634, 21, "efc4b3966a1f4b7787677e9e9a214727-5444471572012@example").unwrap(),
-                Segment::new(739691, 22, "247efca709114fd181bcaef0f487925f-4076317880026@example").unwrap(),
-                Segment::new(739638, 23, "665d9fc5edba4faca68ae835b702b4c7-9814601723860@example").unwrap(),
-                Segment::new(510541, 24, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
+                Segment::new(1, 739067, "9cacde4c986547369becbf97003fb2c5-9483514693959@example").unwrap(),
+                Segment::new(2, 739549, "70a3a038ce324e618e2751e063d6a036-7285710986748@example").unwrap(),
+                Segment::new(3, 739728, "a209875cefd44440aa91590508b48f5b-4625756912881@example").unwrap(),
+                Segment::new(4, 739664, "44057720ed4e45e4bce21d53249d03f8-8250738040266@example").unwrap(),
+                Segment::new(5, 739645, "cfc13d14583c484483aa49ac420bad27-9491395432062@example").unwrap(),
+                Segment::new(6, 739538, "5e90857531be401e9d0b632221fe2fb7-9854527985639@example").unwrap(),
+                Segment::new(7, 739708, "c33a2bba79494840a09d750b19d3b287-2550637855678@example").unwrap(),
+                Segment::new(8, 739490, "38006019d94f4ecc8f19c389c00f1ebe-7841585708380@example").unwrap(),
+                Segment::new(9, 739667, "b75a2425bef24fd5affb00dc3db789f6-7051027232703@example").unwrap(),
+                Segment::new(10, 739540, "79a027e3bfde458ea2bd0db1632fc84e-7270120407913@example").unwrap(),
+                Segment::new(11, 739657, "fb2bd74e1257487a9240ef0cf81765cc-7147741101314@example").unwrap(),
+                Segment::new(12, 739647, "d39ca8be78c34e3fa6f3211f1b397b3a-4725950858191@example").unwrap(),
+                Segment::new(13, 739668, "a4c15599055848dda1eff3b6b406fa78-8111735210252@example").unwrap(),
+                Segment::new(14, 739721, "2f1cec363ed24584b4127af86ac312ad-7204153818612@example").unwrap(),
+                Segment::new(15, 739740, "30ff3514896543a8ac91ec80346a5d40-9134304686352@example").unwrap(),
+                Segment::new(16, 739538, "1f75cfa20d884b5b972cfd2e9ebef249-8919850122587@example").unwrap(),
+                Segment::new(17, 739646, "8e22b0f973de4393a0a30ab094565316-6722799721412@example").unwrap(),
+                Segment::new(18, 739610, "faddf83650cc4de1a8bee68cffca40a1-5979589815618@example").unwrap(),
+                Segment::new(19, 739514, "6b8c23e43d4240da812b547babdc0423-6409257710918@example").unwrap(),
+                Segment::new(20, 739920, "802bd0dcef134ac690044e0a09fece60-8492061912475@example").unwrap(),
+                Segment::new(21, 739634, "efc4b3966a1f4b7787677e9e9a214727-5444471572012@example").unwrap(),
+                Segment::new(22, 739691, "247efca709114fd181bcaef0f487925f-4076317880026@example").unwrap(),
+                Segment::new(23, 739638, "665d9fc5edba4faca68ae835b702b4c7-9814601723860@example").unwrap(),
+                Segment::new(24, 510541, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
             ]
         )
         .unwrap()
@@ -250,28 +249,28 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             vec!["alt.binaries.boneless"],
             vec![
-                Segment::new(739067, 1, "9cacde4c986547369becbf97003fb2c5-9483514693959@example").unwrap(),
-                Segment::new(739549, 2, "70a3a038ce324e618e2751e063d6a036-7285710986748@example").unwrap(),
-                Segment::new(739728, 3, "a209875cefd44440aa91590508b48f5b-4625756912881@example").unwrap(),
-                Segment::new(739664, 4, "44057720ed4e45e4bce21d53249d03f8-8250738040266@example").unwrap(),
-                Segment::new(739645, 5, "cfc13d14583c484483aa49ac420bad27-9491395432062@example").unwrap(),
-                Segment::new(739538, 6, "5e90857531be401e9d0b632221fe2fb7-9854527985639@example").unwrap(),
-                Segment::new(739708, 7, "c33a2bba79494840a09d750b19d3b287-2550637855678@example").unwrap(),
-                Segment::new(739490, 8, "38006019d94f4ecc8f19c389c00f1ebe-7841585708380@example").unwrap(),
-                Segment::new(739667, 9, "b75a2425bef24fd5affb00dc3db789f6-7051027232703@example").unwrap(),
-                Segment::new(739540, 10, "79a027e3bfde458ea2bd0db1632fc84e-7270120407913@example").unwrap(),
+                Segment::new(1, 739067, "9cacde4c986547369becbf97003fb2c5-9483514693959@example").unwrap(),
+                Segment::new(2, 739549, "70a3a038ce324e618e2751e063d6a036-7285710986748@example").unwrap(),
+                Segment::new(3, 739728, "a209875cefd44440aa91590508b48f5b-4625756912881@example").unwrap(),
+                Segment::new(4, 739664, "44057720ed4e45e4bce21d53249d03f8-8250738040266@example").unwrap(),
+                Segment::new(5, 739645, "cfc13d14583c484483aa49ac420bad27-9491395432062@example").unwrap(),
+                Segment::new(6, 739538, "5e90857531be401e9d0b632221fe2fb7-9854527985639@example").unwrap(),
+                Segment::new(7, 739708, "c33a2bba79494840a09d750b19d3b287-2550637855678@example").unwrap(),
+                Segment::new(8, 739490, "38006019d94f4ecc8f19c389c00f1ebe-7841585708380@example").unwrap(),
+                Segment::new(9, 739667, "b75a2425bef24fd5affb00dc3db789f6-7051027232703@example").unwrap(),
+                Segment::new(10, 739540, "79a027e3bfde458ea2bd0db1632fc84e-7270120407913@example").unwrap(),
                 // 11-13 segments are missing here
-                Segment::new(739721, 14, "2f1cec363ed24584b4127af86ac312ad-7204153818612@example").unwrap(),
-                Segment::new(739740, 15, "30ff3514896543a8ac91ec80346a5d40-9134304686352@example").unwrap(),
-                Segment::new(739538, 16, "1f75cfa20d884b5b972cfd2e9ebef249-8919850122587@example").unwrap(),
-                Segment::new(739646, 17, "8e22b0f973de4393a0a30ab094565316-6722799721412@example").unwrap(),
-                Segment::new(739610, 18, "faddf83650cc4de1a8bee68cffca40a1-5979589815618@example").unwrap(),
-                Segment::new(739514, 19, "6b8c23e43d4240da812b547babdc0423-6409257710918@example").unwrap(),
-                Segment::new(739920, 20, "802bd0dcef134ac690044e0a09fece60-8492061912475@example").unwrap(),
-                Segment::new(739634, 21, "efc4b3966a1f4b7787677e9e9a214727-5444471572012@example").unwrap(),
-                Segment::new(739691, 22, "247efca709114fd181bcaef0f487925f-4076317880026@example").unwrap(),
-                Segment::new(739638, 23, "665d9fc5edba4faca68ae835b702b4c7-9814601723860@example").unwrap(),
-                Segment::new(510541, 24, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
+                Segment::new(14, 739721, "2f1cec363ed24584b4127af86ac312ad-7204153818612@example").unwrap(),
+                Segment::new(15, 739740, "30ff3514896543a8ac91ec80346a5d40-9134304686352@example").unwrap(),
+                Segment::new(16, 739538, "1f75cfa20d884b5b972cfd2e9ebef249-8919850122587@example").unwrap(),
+                Segment::new(17, 739646, "8e22b0f973de4393a0a30ab094565316-6722799721412@example").unwrap(),
+                Segment::new(18, 739610, "faddf83650cc4de1a8bee68cffca40a1-5979589815618@example").unwrap(),
+                Segment::new(19, 739514, "6b8c23e43d4240da812b547babdc0423-6409257710918@example").unwrap(),
+                Segment::new(20, 739920, "802bd0dcef134ac690044e0a09fece60-8492061912475@example").unwrap(),
+                Segment::new(21, 739634, "efc4b3966a1f4b7787677e9e9a214727-5444471572012@example").unwrap(),
+                Segment::new(22, 739691, "247efca709114fd181bcaef0f487925f-4076317880026@example").unwrap(),
+                Segment::new(23, 739638, "665d9fc5edba4faca68ae835b702b4c7-9814601723860@example").unwrap(),
+                Segment::new(24, 510541, "962fddf3e07444988731b52aeaa9b2aa-1283919353788@example").unwrap(),
             ]
         )
         .unwrap()

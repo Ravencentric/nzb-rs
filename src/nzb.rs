@@ -709,7 +709,7 @@ mod tests {
 
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let make_file = |poster: &str, subject: &str, group: &str, size: u32| {
-            let seg = Segment::new(size, 1, "id@example").unwrap();
+            let seg = Segment::new(1, size, "id@example").unwrap();
             File::new(poster, ts, subject, [group], [seg]).unwrap()
         };
 
@@ -792,7 +792,7 @@ mod tests {
         use jiff::Timestamp;
 
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let seg = Segment::new(500, 1, "id@example").unwrap();
+        let seg = Segment::new(1, 500, "id@example").unwrap();
         let mkv = File::new("poster", ts, "\"movie.mkv\"", ["g"], [seg]).unwrap();
         let nzb = Nzb::new(Meta::new(), [mkv]).unwrap();
 
@@ -813,7 +813,7 @@ mod tests {
 
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let make_file = |subject: &str, size: u32| {
-            let seg = Segment::new(size, 1, "id@example").unwrap();
+            let seg = Segment::new(1, size, "id@example").unwrap();
             File::new("poster", ts, subject, ["g"], [seg]).unwrap()
         };
 
@@ -865,7 +865,7 @@ mod tests {
 
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let make_file = |subject: &str, size: u32| {
-            let seg = Segment::new(size, 1, "id@example").unwrap();
+            let seg = Segment::new(1, size, "id@example").unwrap();
             File::new("poster", ts, subject, ["g"], [seg]).unwrap()
         };
 

@@ -228,7 +228,7 @@ mod tests {
     use super::*;
 
     fn seg(number: u32) -> Segment {
-        Segment::new(100, number, format!("id{number}@example")).unwrap()
+        Segment::new(number, 100, format!("id{number}@example")).unwrap()
     }
 
     #[test]
