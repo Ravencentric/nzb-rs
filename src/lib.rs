@@ -9,6 +9,8 @@ mod segment;
 mod subject;
 mod xml;
 
+pub use jiff::Timestamp;
+
 pub use crate::errors::{
     FileAttributeKind, FileError, NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError, SegmentError,
 };

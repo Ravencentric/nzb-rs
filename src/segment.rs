@@ -25,13 +25,13 @@ impl<'de> serde::Deserialize<'de> for Segment {
     {
         #[derive(serde::Deserialize)]
         struct RawSegment {
-            size: u32,
             number: u32,
+            size: u32,
             message_id: String,
         }
 
         let raw = RawSegment::deserialize(deserializer)?;
-        Self::new(raw.size, raw.number, raw.message_id).map_err(serde::de::Error::custom)
+        Self::new(raw.number, raw.size, raw.message_id).map_err(serde::de::Error::custom)
     }
 }
 
@@ -42,7 +42,7 @@ impl Segment {
     ///
     /// Returns [`SegmentError::ZeroNumber`] if `number` is `0`, or
     /// [`SegmentError::EmptyMessageId`] if `message_id` is empty or whitespace-only.
-    pub fn new(size: u32, number: u32, message_id: impl Into<String>) -> Result<Self, SegmentError> {
+    pub fn new(number: u32, size: u32, message_id: impl Into<String>) -> Result<Self, SegmentError> {
         if number == 0 {
             return Err(SegmentError::ZeroNumber);
         }
@@ -66,16 +66,16 @@ impl Segment {
         })
     }
 
-    /// Size of the segment in bytes.
-    #[must_use]
-    pub fn size(&self) -> u32 {
-        self.size
-    }
-
     /// Sequence number of the segment within the file.
     #[must_use]
     pub fn number(&self) -> u32 {
         self.number
+    }
+
+    /// Size of the segment in bytes.
+    #[must_use]
+    pub fn size(&self) -> u32 {
+        self.size
     }
 
     /// `Message-ID` of the segment.
@@ -311,30 +311,30 @@ mod tests {
 
     #[test]
     fn test_segment_validation() {
-        assert_eq!(Segment::new(100, 0, "id@example"), Err(SegmentError::ZeroNumber));
-        assert_eq!(Segment::new(100, 1, ""), Err(SegmentError::EmptyMessageId));
-        assert_eq!(Segment::new(100, 1, "   \t\n "), Err(SegmentError::EmptyMessageId));
+        assert_eq!(Segment::new(0, 100, "id@example"), Err(SegmentError::ZeroNumber));
+        assert_eq!(Segment::new(1, 100, ""), Err(SegmentError::EmptyMessageId));
+        assert_eq!(Segment::new(1, 100, "   \t\n "), Err(SegmentError::EmptyMessageId));
 
-        let zero_size = Segment::new(0, 1, "  id@example  ").unwrap();
-        assert_eq!(zero_size.size(), 0);
+        let zero_size = Segment::new(1, 0, "  id@example  ").unwrap();
         assert_eq!(zero_size.number(), 1);
+        assert_eq!(zero_size.size(), 0);
         assert_eq!(zero_size.message_id(), "id@example");
     }
 
     #[test]
     fn test_segment_ord_sorts_by_number_first() {
-        let s1 = Segment::new(999, 1, "z@example").unwrap();
-        let s2 = Segment::new(100, 2, "a@example").unwrap();
+        let s1 = Segment::new(1, 999, "z@example").unwrap();
+        let s2 = Segment::new(2, 100, "a@example").unwrap();
         assert!(s1 < s2);
     }
 
     #[test]
     fn test_segments_view_complete_and_duplicates() {
         let segs = [
-            Segment::new(100, 1, "id1@example").unwrap(),
-            Segment::new(100, 2, "id2a@example").unwrap(),
-            Segment::new(100, 2, "id2b@example").unwrap(),
-            Segment::new(100, 3, "id3@example").unwrap(),
+            Segment::new(1, 100, "id1@example").unwrap(),
+            Segment::new(2, 100, "id2a@example").unwrap(),
+            Segment::new(2, 100, "id2b@example").unwrap(),
+            Segment::new(3, 100, "id3@example").unwrap(),
         ];
         let view = Segments::new(&segs);
 
@@ -358,9 +358,9 @@ mod tests {
     fn test_segments_view_gaps_and_duplicate_masked_gap() {
         // Missing at start and middle.
         let gapped = [
-            Segment::new(100, 3, "id3@example").unwrap(),
-            Segment::new(100, 4, "id4@example").unwrap(),
-            Segment::new(100, 7, "id7@example").unwrap(),
+            Segment::new(3, 100, "id3@example").unwrap(),
+            Segment::new(4, 100, "id4@example").unwrap(),
+            Segment::new(7, 100, "id7@example").unwrap(),
         ];
         let view = Segments::new(&gapped);
         let gaps = view.gaps();
@@ -376,10 +376,10 @@ mod tests {
 
         // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
         let masked = [
-            Segment::new(100, 1, "id1@example").unwrap(),
-            Segment::new(100, 2, "id2a@example").unwrap(),
-            Segment::new(100, 2, "id2b@example").unwrap(),
-            Segment::new(100, 4, "id4@example").unwrap(),
+            Segment::new(1, 100, "id1@example").unwrap(),
+            Segment::new(2, 100, "id2a@example").unwrap(),
+            Segment::new(2, 100, "id2b@example").unwrap(),
+            Segment::new(4, 100, "id4@example").unwrap(),
         ];
         let masked_gaps = Segments::new(&masked).gaps();
         assert!(!masked_gaps.is_empty());
@@ -390,17 +390,17 @@ mod tests {
 
         // Semantic equality: different underlying segments yielding the same gaps are equal.
         let unmasked = [
-            Segment::new(100, 1, "id1@example").unwrap(),
-            Segment::new(100, 2, "id2@example").unwrap(),
-            Segment::new(100, 4, "id4@example").unwrap(),
+            Segment::new(1, 100, "id1@example").unwrap(),
+            Segment::new(2, 100, "id2@example").unwrap(),
+            Segment::new(4, 100, "id4@example").unwrap(),
         ];
         assert_eq!(masked_gaps, Segments::new(&unmasked).gaps());
         assert!(gaps < masked_gaps);
 
         // Adversarial huge segment number yields a single gap rather than billions of items.
         let huge = [
-            Segment::new(100, u32::MAX, "id-max-a@example").unwrap(),
-            Segment::new(100, u32::MAX, "id-max-b@example").unwrap(),
+            Segment::new(u32::MAX, 100, "id-max-a@example").unwrap(),
+            Segment::new(u32::MAX, 100, "id-max-b@example").unwrap(),
         ];
         let huge_gaps = Segments::new(&huge).gaps();
         assert!(!huge_gaps.is_empty());
@@ -432,6 +432,6 @@ mod tests {
             "message_id": " id@example "
         }"#;
         let seg: Segment = serde_json::from_str(padded).unwrap();
-        assert_eq!(seg, Segment::new(100, 2, "id@example").unwrap());
+        assert_eq!(seg, Segment::new(2, 100, "id@example").unwrap());
     }
 }
