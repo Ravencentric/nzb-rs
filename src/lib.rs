@@ -15,4 +15,4 @@ pub use crate::errors::{
 pub use crate::file::File;
 pub use crate::meta::{Meta, MetaBuilder};
 pub use crate::nzb::{Files, Nzb, Par2};
-pub use crate::segment::{Segment, Segments};
+pub use crate::segment::{Gaps, GapsIter, Segment, Segments};

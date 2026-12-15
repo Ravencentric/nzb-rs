@@ -42,7 +42,7 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert_eq!(nzb.size(), 106_895);
     assert_eq!(nzb.files().size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
-    assert!(!nzb.files()[0].segments().is_incomplete());
+    assert!(nzb.files()[0].segments().gaps().is_empty());
     assert_eq!(
         nzb.files()[0].segments().as_slice(),
         [
@@ -234,10 +234,13 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
     assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["alt.binaries.boneless"]);
     assert_eq!(nzb.par2().size(), 5_183_128);
     assert_eq!(nzb.par2().percentage().floor(), 25.0);
-    assert!(nzb.files().primary().segments().is_incomplete());
+    let gaps = nzb.files().primary().segments().gaps();
+    assert!(!gaps.is_empty());
+    assert_eq!(gaps.total(), 3);
+    assert_eq!(gaps.to_string(), "11-13");
     assert_eq!(
-        nzb.files().primary().segments().missing().collect::<Vec<_>>(),
-        vec![11, 12, 13]
+        gaps.iter().collect::<Vec<_>>(),
+        vec![std::range::RangeInclusive::from(11..=13)]
     );
     assert_eq!(
         nzb.files().primary(),

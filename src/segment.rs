@@ -1,4 +1,9 @@
+use std::cmp::Ordering;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::iter::FusedIterator;
 use std::ops::Index;
+use std::range::RangeInclusive;
 use std::slice::{self, SliceIndex};
 
 use crate::errors::SegmentError;
@@ -80,6 +85,147 @@ impl Segment {
     }
 }
 
+/// Iterator over contiguous missing segment number ranges in ascending order.
+#[derive(Clone, Debug)]
+pub struct GapsIter<'a> {
+    segments: slice::Iter<'a, Segment>,
+    expected: u32,
+}
+
+impl Iterator for GapsIter<'_> {
+    type Item = RangeInclusive<u32>;
+
+    fn next(&mut self) -> Option<RangeInclusive<u32>> {
+        for seg in self.segments.by_ref() {
+            let num = seg.number();
+            let gap = (self.expected < num).then_some(RangeInclusive {
+                start: self.expected,
+                last: num - 1,
+            });
+            self.expected = self.expected.max(num.saturating_add(1));
+            if gap.is_some() {
+                return gap;
+            }
+        }
+        None
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, Some(self.segments.len()))
+    }
+}
+
+impl FusedIterator for GapsIter<'_> {}
+
+/// Borrowed view over the missing segment numbers of a [`File`](crate::File).
+#[derive(Copy, Clone)]
+pub struct Gaps<'a>(&'a [Segment]);
+
+impl<'a> Gaps<'a> {
+    /// Returns an iterator over contiguous missing segment ranges in ascending order.
+    pub fn iter(&self) -> GapsIter<'a> {
+        GapsIter {
+            segments: self.0.iter(),
+            expected: 1,
+        }
+    }
+
+    /// Returns [`true`] if no segment numbers in `1..=last().number()` are missing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        let last = self.0.last().expect("segments should be non-empty");
+        if u64::from(last.number()) > self.0.len() as u64 {
+            return false;
+        }
+        self.iter().next().is_none()
+    }
+
+    /// Total number of missing segment numbers in `1..=last().number()`.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.iter().map(|r| r.last - r.start + 1).sum()
+    }
+}
+
+impl fmt::Debug for Gaps<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl fmt::Display for Gaps<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fn write_gap(f: &mut fmt::Formatter<'_>, gap: RangeInclusive<u32>) -> fmt::Result {
+            if gap.start == gap.last {
+                write!(f, "{}", gap.start)
+            } else {
+                write!(f, "{}-{}", gap.start, gap.last)
+            }
+        }
+
+        let mut gaps = self.iter();
+        if let Some(first) = gaps.next() {
+            write_gap(f, first)?;
+            for gap in gaps {
+                f.write_str(", ")?;
+                write_gap(f, gap)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl PartialEq for Gaps<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl Eq for Gaps<'_> {}
+
+impl PartialOrd for Gaps<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Gaps<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.iter()
+            .map(|r| (r.start, r.last))
+            .cmp(other.iter().map(|r| (r.start, r.last)))
+    }
+}
+
+impl Hash for Gaps<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let mut count = 0usize;
+        for gap in self.iter() {
+            gap.hash(state);
+            count += 1;
+        }
+        count.hash(state);
+    }
+}
+
+impl<'a> IntoIterator for Gaps<'a> {
+    type Item = RangeInclusive<u32>;
+    type IntoIter = GapsIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a> IntoIterator for &Gaps<'a> {
+    type Item = RangeInclusive<u32>;
+    type IntoIter = GapsIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 /// Borrowed view over the non-empty, sequence-ordered segments of a [`File`](crate::File).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Segments<'a>(&'a [Segment]);
@@ -120,24 +266,10 @@ impl<'a> Segments<'a> {
         self.0.last().expect("segments should be non-empty")
     }
 
-    /// Returns [`true`] if any segment number in `1..=last().number()` is missing.
+    /// Returns a view over the missing segment numbers in `1..=last().number()`.
     #[must_use]
-    pub fn is_incomplete(&self) -> bool {
-        if u64::from(self.last().number()) > self.0.len() as u64 {
-            return true;
-        }
-        self.missing().next().is_some()
-    }
-
-    /// Iterator over missing segment numbers in `1..=last().number()`, in ascending order.
-    pub fn missing(&self) -> impl Iterator<Item = u32> + use<'a> {
-        let mut expected: u32 = 1;
-        self.0.iter().flat_map(move |seg| {
-            let num = seg.number();
-            let gap = expected..num;
-            expected = expected.max(num.saturating_add(1));
-            gap
-        })
+    pub fn gaps(&self) -> Gaps<'a> {
+        Gaps(self.0)
     }
 }
 
@@ -213,12 +345,17 @@ mod tests {
         assert_eq!(view[1..3].len(), 2);
         assert_eq!(view.as_ref(), &segs);
         assert_eq!(view.into_iter().count(), 4);
-        assert!(!view.is_incomplete());
-        assert_eq!(view.missing().collect::<Vec<_>>(), Vec::<u32>::new());
+        assert!(view.gaps().is_empty());
+        assert_eq!(view.gaps().total(), 0);
+        assert_eq!(view.gaps().to_string(), "");
+        assert_eq!(
+            view.gaps().iter().collect::<Vec<_>>(),
+            Vec::<RangeInclusive<u32>>::new()
+        );
     }
 
     #[test]
-    fn test_segments_view_missing_and_duplicate_masked_gap() {
+    fn test_segments_view_gaps_and_duplicate_masked_gap() {
         // Missing at start and middle.
         let gapped = [
             Segment::new(100, 3, "id3@example").unwrap(),
@@ -226,9 +363,16 @@ mod tests {
             Segment::new(100, 7, "id7@example").unwrap(),
         ];
         let view = Segments::new(&gapped);
-        assert!(view.is_incomplete());
-        let missing = Segments::new(&gapped).missing();
-        assert_eq!(missing.collect::<Vec<_>>(), vec![1, 2, 5, 6]);
+        let gaps = view.gaps();
+        assert!(!gaps.is_empty());
+        assert_eq!(gaps.total(), 4);
+        assert_eq!(gaps.to_string(), "1-2, 5-6");
+        let collected: Vec<_> = gaps.into_iter().collect();
+        assert_eq!(
+            collected,
+            vec![RangeInclusive::from(1..=2), RangeInclusive::from(5..=6)]
+        );
+        assert_eq!(gaps.iter().flatten().collect::<Vec<_>>(), vec![1, 2, 5, 6]);
 
         // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
         let masked = [
@@ -237,9 +381,32 @@ mod tests {
             Segment::new(100, 2, "id2b@example").unwrap(),
             Segment::new(100, 4, "id4@example").unwrap(),
         ];
-        let view = Segments::new(&masked);
-        assert!(view.is_incomplete());
-        assert_eq!(view.missing().collect::<Vec<_>>(), vec![3]);
+        let masked_gaps = Segments::new(&masked).gaps();
+        assert!(!masked_gaps.is_empty());
+        assert_eq!(masked_gaps.total(), 1);
+        assert_eq!(masked_gaps.to_string(), "3");
+        let collected: Vec<_> = (&masked_gaps).into_iter().collect();
+        assert_eq!(collected, vec![RangeInclusive::from(3..=3)]);
+
+        // Semantic equality: different underlying segments yielding the same gaps are equal.
+        let unmasked = [
+            Segment::new(100, 1, "id1@example").unwrap(),
+            Segment::new(100, 2, "id2@example").unwrap(),
+            Segment::new(100, 4, "id4@example").unwrap(),
+        ];
+        assert_eq!(masked_gaps, Segments::new(&unmasked).gaps());
+        assert!(gaps < masked_gaps);
+
+        // Adversarial huge segment number yields a single gap rather than billions of items.
+        let huge = [
+            Segment::new(100, u32::MAX, "id-max-a@example").unwrap(),
+            Segment::new(100, u32::MAX, "id-max-b@example").unwrap(),
+        ];
+        let huge_gaps = Segments::new(&huge).gaps();
+        assert!(!huge_gaps.is_empty());
+        assert_eq!(huge_gaps.total(), u32::MAX - 1);
+        let collected: Vec<_> = huge_gaps.iter().collect();
+        assert_eq!(collected, vec![RangeInclusive::from(1..=u32::MAX - 1)]);
     }
 
     #[cfg(feature = "serde")]
