@@ -1,6 +1,6 @@
 use crate::errors::NzbParseError;
 
-const XML_DECLS: &[&str] = &[
+const DECLARATIONS: &[&str] = &[
     r#"<?xml version="1.0" encoding="UTF-8"?>"#,
     r#"<?xml version="1.0" encoding="utf-8"?>"#,
     r#"<?xml version="1.0" encoding="iso-8859-1" ?>"#,
@@ -53,7 +53,7 @@ fn strip_attr<'a>(s: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
 /// Returns `Ok(None)` if no `<?xml` header is present, or `InvalidXmlDeclaration`
 /// if it is malformed or has unexpected attributes.
 fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
-    for decl in XML_DECLS {
+    for decl in DECLARATIONS {
         if let Some(after) = s.strip_prefix(decl) {
             return Ok(Some(after));
         }
