@@ -63,14 +63,14 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
         }
     }
 
+    if !starts_with_ignore_ascii_case(s, "<?xml") {
+        return Ok(None);
+    }
+
     // <?xml version="1.0" encoding="UTF-8" standalone="yes" ?><nzb>
     //      ^
-    let Some(rest) = s.strip_prefix("<?xml") else {
-        if starts_with_ignore_ascii_case(s, "<?xml") {
-            return Err(NzbParseError::InvalidXmlDeclaration);
-        }
-        return Ok(None);
-    };
+    // Reject wrong casing like `<?XML ...?>`.
+    let rest = s.strip_prefix("<?xml").ok_or(NzbParseError::InvalidXmlDeclaration)?;
     // Must have whitespace after `<?xml` (rejects `<?xml?>` and `<?xml-stylesheet ...?>`).
     let rest = strip_ascii_ws(rest).ok_or(NzbParseError::InvalidXmlDeclaration)?;
 
