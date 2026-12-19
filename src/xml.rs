@@ -51,6 +51,18 @@ fn strip_attr<'a>(s: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
     strip_quoted(rest)
 }
 
+/// Checks that an encoding name looks like a real charset (e.g. `UTF-8`, `iso-8859-1`).
+/// Must start with an ASCII letter and contain only letters, digits, `.`, `_`, or `-`.
+fn is_valid_encoding(s: &str) -> bool {
+    let Some((first, rest)) = s.as_bytes().split_first() else {
+        return false;
+    };
+    first.is_ascii_alphabetic()
+        && rest
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
 /// Strips a leading `<?xml version="..." [encoding="..."] [standalone="..."] ?>` header.
 ///
 /// Checks common NZB headers first, then validates the remaining attributes.
@@ -85,11 +97,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
     if let Some(after_ws) = strip_ascii_ws(rest)
         && let Some((encoding, after)) = strip_attr(after_ws, "encoding")
     {
-        // Valid charset names start with an ASCII letter and contain only letters, digits, `.`, `_`, or `-`.
-        let mut bytes = encoding.bytes();
-        if !bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
-            || !bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-        {
+        if !is_valid_encoding(encoding) {
             return Err(NzbParseError::InvalidXmlDeclaration);
         }
         rest = after;
