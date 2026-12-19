@@ -446,3 +446,21 @@ fn test_file_error_reports_index() {
         }
     );
 }
+
+#[test]
+fn test_invalid_xml_declaration() {
+    let cases = [
+        r#"
+        <?xml?>
+        <nzb></nzb>
+        "#,
+        r#"
+        <?xml version="1.0" foo="bar"?>
+        <nzb></nzb>
+        "#,
+    ];
+
+    for case in cases {
+        assert_eq!(Nzb::parse(case).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
+    }
+}
