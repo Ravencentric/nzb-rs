@@ -188,6 +188,7 @@ pub(crate) fn parse_document(xml: &str) -> Result<roxmltree::Document<'_>, NzbPa
 #[cfg(test)]
 mod tests {
     use roxmltree::Document;
+    use rstest::rstest;
 
     use super::*;
 
@@ -343,37 +344,29 @@ mod tests {
         assert_eq!(strip_headers("<!-- unclosed 🦀").unwrap(), "<!-- unclosed 🦀");
     }
 
-    #[test]
-    fn test_strip_headers_xml_declaration_validation() {
-        assert_eq!(
-            strip_headers("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><nzb></nzb>").unwrap(),
-            "<nzb></nzb>"
-        );
-        assert_eq!(
-            strip_headers("<?xml version='1.0' standalone='no'?><nzb></nzb>").unwrap(),
-            "<nzb></nzb>"
-        );
+    #[rstest]
+    #[case(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><nzb></nzb>"#)]
+    #[case(r#"<?xml version='1.0' standalone='no'?><nzb></nzb>"#)]
+    fn test_strip_headers_accepts_valid_xml_declaration(#[case] input: &str) {
+        assert_eq!(strip_headers(input).unwrap(), "<nzb></nzb>");
+    }
 
-        for bad_decl in [
-            "<?xml?><nzb></nzb>",
-            "<?xml-stylesheet type=\"text/xsl\"?><nzb></nzb>",
-            "<?XML version=\"1.0\"?><nzb></nzb>",
-            "<?xml version=\"1.0\"?><?xml version=\"1.0\"?><nzb></nzb>",
-            "<!-- comment --><?xml version=\"1.0\"?><nzb></nzb>",
-            "<?xml ??? ?><nzb></nzb>",
-            "<?xml version=\"9.9\"?><nzb></nzb>",
-            "<?xml version=\"1.0\" encoding=\"\"?><nzb></nzb>",
-            "<?xml version=\"1.0\" encoding=\"??? 🦀\"?><nzb></nzb>",
-            "<?xml version=\"1.0\" foo=\"bar\"?><nzb></nzb>",
-            "<?xml version=\"1.0\" standalone=\"maybe\"?><nzb></nzb>",
-            "<?xml version\u{00a0}=\u{00a0}\"1.0\"?><nzb></nzb>",
-            "<?xml version=\"1.0\" unclosed",
-        ] {
-            assert_eq!(strip_headers(bad_decl), Err(NzbParseError::InvalidXmlDeclaration));
-            assert_eq!(
-                parse_document(bad_decl).unwrap_err(),
-                NzbParseError::InvalidXmlDeclaration
-            );
-        }
+    #[rstest]
+    #[case::empty(r#"<?xml?><nzb></nzb>"#)]
+    #[case::xml_stylesheet(r#"<?xml-stylesheet type="text/xsl"?><nzb></nzb>"#)]
+    #[case::uppercase(r#"<?XML version="1.0"?><nzb></nzb>"#)]
+    #[case::duplicate(r#"<?xml version="1.0"?><?xml version="1.0"?><nzb></nzb>"#)]
+    #[case::after_comment(r#"<!-- comment --><?xml version="1.0"?><nzb></nzb>"#)]
+    #[case::junk(r#"<?xml ??? ?><nzb></nzb>"#)]
+    #[case::bad_version(r#"<?xml version="9.9"?><nzb></nzb>"#)]
+    #[case::empty_encoding(r#"<?xml version="1.0" encoding=""?><nzb></nzb>"#)]
+    #[case::bad_encoding(r#"<?xml version="1.0" encoding="??? 🦀"?><nzb></nzb>"#)]
+    #[case::unknown_attr(r#"<?xml version="1.0" foo="bar"?><nzb></nzb>"#)]
+    #[case::bad_standalone(r#"<?xml version="1.0" standalone="maybe"?><nzb></nzb>"#)]
+    #[case::unicode_ws("<?xml version\u{00a0}=\u{00a0}\"1.0\"?><nzb></nzb>")]
+    #[case::unclosed(r#"<?xml version="1.0" unclosed"#)]
+    fn test_strip_headers_rejects_invalid_xml_declaration(#[case] input: &str) {
+        assert_eq!(strip_headers(input), Err(NzbParseError::InvalidXmlDeclaration));
+        assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
     }
 }

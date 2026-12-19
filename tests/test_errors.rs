@@ -2,6 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nzb_rs::{FileAttributeKind, Nzb, NzbFromFileError, NzbParseError};
+use rstest::rstest;
 
 fn get_file(name: &str) -> PathBuf {
     PathBuf::new()
@@ -447,20 +448,9 @@ fn test_file_error_reports_index() {
     );
 }
 
-#[test]
-fn test_invalid_xml_declaration() {
-    let cases = [
-        r#"
-        <?xml?>
-        <nzb></nzb>
-        "#,
-        r#"
-        <?xml version="1.0" foo="bar"?>
-        <nzb></nzb>
-        "#,
-    ];
-
-    for case in cases {
-        assert_eq!(Nzb::parse(case).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
-    }
+#[rstest]
+#[case::empty(r#"<?xml?><nzb></nzb>"#)]
+#[case::unknown_attr(r#"<?xml version="1.0" foo="bar"?><nzb></nzb>"#)]
+fn test_invalid_xml_declaration(#[case] input: &str) {
+    assert_eq!(Nzb::parse(input).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
 }
