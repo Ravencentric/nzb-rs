@@ -118,12 +118,6 @@ pub enum NzbParseError {
     OnlyPar2Files,
 }
 
-impl From<roxmltree::Error> for NzbParseError {
-    fn from(error: roxmltree::Error) -> Self {
-        NzbParseError::XmlSyntax(error.to_string())
-    }
-}
-
 /// Represents errors that can occur when parsing an NZB from raw bytes.
 #[derive(Error, Debug)]
 pub enum NzbFromBytesError {
