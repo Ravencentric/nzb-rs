@@ -1,5 +1,127 @@
 use crate::errors::NzbParseError;
 
+const DECLARATIONS: &[&str] = &[
+    r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+    r#"<?xml version="1.0" encoding="utf-8"?>"#,
+    r#"<?xml version="1.0" encoding="iso-8859-1" ?>"#,
+    r#"<?xml version="1.0" encoding="iso-8859-1"?>"#,
+    r#"<?xml version="1.0" encoding="ISO-8859-1"?>"#,
+    r#"<?xml version="1.0"?>"#,
+];
+
+fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
+    s.as_bytes()
+        .get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
+}
+
+/// Strips one or more leading ASCII whitespace characters.
+fn strip_ascii_ws(s: &str) -> Option<&str> {
+    let trimmed = s.trim_ascii_start();
+    (trimmed.len() < s.len()).then_some(trimmed)
+}
+
+/// Strips a leading `"..."` or `'...'` quoted string, returning `(inner, after)`.
+///
+/// ```text
+/// "http://example.com/nzb.dtd"><nzb>
+///  ^                          ^
+///  inner                      after
+/// ```
+fn strip_quoted(s: &str) -> Option<(&str, &str)> {
+    if let Some(rest) = s.strip_prefix('"') {
+        rest.split_once('"')
+    } else if let Some(rest) = s.strip_prefix('\'') {
+        rest.split_once('\'')
+    } else {
+        None
+    }
+}
+
+/// Strips a `name="value"` or `name='value'` attribute, returning `(value, after)`.
+///
+/// ```text
+/// version="1.0" encoding="UTF-8"?>
+///          ^   ^
+///        value after
+/// ```
+fn strip_attr<'a>(s: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
+    let rest = s.strip_prefix(name)?.trim_ascii_start();
+    let rest = rest.strip_prefix('=')?.trim_ascii_start();
+    strip_quoted(rest)
+}
+
+/// Checks that an encoding name looks like a real charset (e.g. `UTF-8`, `iso-8859-1`).
+/// Must start with an ASCII letter and contain only letters, digits, `.`, `_`, or `-`.
+fn is_valid_encoding(s: &str) -> bool {
+    let Some((first, rest)) = s.as_bytes().split_first() else {
+        return false;
+    };
+    first.is_ascii_alphabetic()
+        && rest
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Strips a leading `<?xml version="..." [encoding="..."] [standalone="..."] ?>` header.
+///
+/// Checks common NZB headers first, then validates the remaining attributes.
+/// Returns `Ok(None)` if no `<?xml` header is present, or `InvalidXmlDeclaration`
+/// if it is malformed or has unexpected attributes.
+fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
+    for decl in DECLARATIONS {
+        if let Some(after) = s.strip_prefix(decl) {
+            return Ok(Some(after));
+        }
+    }
+
+    if !starts_with_ignore_ascii_case(s, "<?xml") {
+        return Ok(None);
+    }
+
+    // <?xml version="1.0" encoding="UTF-8" standalone="yes" ?><nzb>
+    //      ^
+    // Reject wrong casing like `<?XML ...?>`.
+    let rest = s.strip_prefix("<?xml").ok_or(NzbParseError::InvalidXmlDeclaration)?;
+    // Must have whitespace after `<?xml` (rejects `<?xml?>` and `<?xml-stylesheet ...?>`).
+    let rest = strip_ascii_ws(rest).ok_or(NzbParseError::InvalidXmlDeclaration)?;
+
+    // <?xml version="1.0" encoding="UTF-8" standalone="yes" ?><nzb>
+    //                    ^
+    let (version, mut rest) = strip_attr(rest, "version").ok_or(NzbParseError::InvalidXmlDeclaration)?;
+    if !matches!(version, "1.0" | "1.1") {
+        return Err(NzbParseError::InvalidXmlDeclaration);
+    }
+
+    // Optional `encoding="..."` (needs whitespace before it).
+    if let Some(after_ws) = strip_ascii_ws(rest)
+        && let Some((encoding, after)) = strip_attr(after_ws, "encoding")
+    {
+        if !is_valid_encoding(encoding) {
+            return Err(NzbParseError::InvalidXmlDeclaration);
+        }
+        rest = after;
+    }
+
+    // Optional `standalone="yes"|"no"` (needs whitespace before it).
+    if let Some(after_ws) = strip_ascii_ws(rest)
+        && let Some((standalone, after)) = strip_attr(after_ws, "standalone")
+    {
+        if !matches!(standalone, "yes" | "no") {
+            return Err(NzbParseError::InvalidXmlDeclaration);
+        }
+        rest = after;
+    }
+
+    // ... ?><nzb>
+    //       ^
+    // Only `?>` is allowed here — rejects unknown attributes or extra junk.
+    rest.trim_ascii_start()
+        .strip_prefix("?>")
+        .map(Some)
+        .ok_or(NzbParseError::InvalidXmlDeclaration)
+}
+
 /// Strips a leading `<!-- ... -->` comment.
 ///
 /// ```text
@@ -25,14 +147,11 @@ fn strip_comment(s: &str) -> Option<&str> {
 ///      ^           ^           ^             ^           ^
 ///      1. BOM/trim 2. xml      3. comments   4. doctype  5. comments -> root
 /// ```
-fn strip_headers(xml: &str) -> &str {
+fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
     let mut s = xml.strip_prefix('\u{feff}').unwrap_or(xml).trim_ascii();
 
-    // Strip XML declaration: <?xml ... ?>
-    if s.as_bytes().get(..5).is_some_and(|p| p.eq_ignore_ascii_case(b"<?xml"))
-        && let Some(end) = s.find("?>")
-    {
-        s = s[end + 2..].trim_ascii_start();
+    if let Some(after) = strip_xml_decl(s)? {
+        s = after.trim_ascii_start();
     }
 
     while let Some(after) = strip_comment(s) {
@@ -52,18 +171,24 @@ fn strip_headers(xml: &str) -> &str {
         s = after.trim_ascii_start();
     }
 
-    s
+    // Reject duplicate/late `<?xml ...?>` headers.
+    if starts_with_ignore_ascii_case(s, "<?xml") {
+        return Err(NzbParseError::InvalidXmlDeclaration);
+    }
+
+    Ok(s)
 }
 
 /// Strips unsupported XML headers and parses the document with `roxmltree`.
 pub(crate) fn parse_document(xml: &str) -> Result<roxmltree::Document<'_>, NzbParseError> {
-    let stripped = strip_headers(xml);
+    let stripped = strip_headers(xml)?;
     roxmltree::Document::parse(stripped).map_err(|err| NzbParseError::XmlSyntax(err.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use roxmltree::Document;
+    use rstest::rstest;
 
     use super::*;
 
@@ -113,7 +238,7 @@ mod tests {
         </nzb>
         "#.trim();
 
-        assert_eq!(strip_headers(original), stripped)
+        assert_eq!(strip_headers(original).unwrap(), stripped)
     }
 
     #[test]
@@ -183,19 +308,19 @@ mod tests {
     #[test]
     fn test_strip_headers_multibyte_utf8_no_panic() {
         // Multi-byte UTF-8 characters crossing byte offsets 5 and 9 must not panic.
-        assert_eq!(strip_headers("ééé"), "ééé");
-        assert_eq!(strip_headers("ééééé"), "ééééé");
-        assert_eq!(strip_headers("🦀🦀"), "🦀🦀");
-        assert_eq!(strip_headers("🦀🦀🦀"), "🦀🦀🦀");
-        assert_eq!(strip_headers("<?xml version=\"1.0\"?>🦀🦀🦀"), "🦀🦀🦀");
-        assert!(parse_document("ééé").is_err());
-        assert!(parse_document("🦀🦀🦀").is_err());
+        assert_eq!(strip_headers("ééé").unwrap(), "ééé");
+        assert_eq!(strip_headers("ééééé").unwrap(), "ééééé");
+        assert_eq!(strip_headers("🦀🦀").unwrap(), "🦀🦀");
+        assert_eq!(strip_headers("🦀🦀🦀").unwrap(), "🦀🦀🦀");
+        assert_eq!(strip_headers("<?xml version=\"1.0\"?>🦀🦀🦀").unwrap(), "🦀🦀🦀");
+        assert!(matches!(parse_document("ééé"), Err(NzbParseError::XmlSyntax(_))));
+        assert!(matches!(parse_document("🦀🦀🦀"), Err(NzbParseError::XmlSyntax(_))));
     }
 
     #[test]
     fn test_strip_headers_with_utf8_bom() {
         let bom_nzb = "\u{feff}<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" \"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n<nzb></nzb>";
-        assert_eq!(strip_headers(bom_nzb), "<nzb></nzb>");
+        assert_eq!(strip_headers(bom_nzb).unwrap(), "<nzb></nzb>");
         assert!(parse_document(bom_nzb).is_ok());
     }
 
@@ -209,13 +334,39 @@ mod tests {
         <!-- trailing comment -->
         <nzb></nzb>
         "#;
-        assert_eq!(strip_headers(nzb), "<nzb></nzb>");
+        assert_eq!(strip_headers(nzb).unwrap(), "<nzb></nzb>");
         assert!(parse_document(nzb).is_ok());
 
         for bad_comment in ["<!--><nzb></nzb>", "<!-- a -- b --><nzb></nzb>", "<!-----><nzb></nzb>"] {
-            assert_eq!(strip_headers(bad_comment), bad_comment);
+            assert_eq!(strip_headers(bad_comment).unwrap(), bad_comment);
             assert!(matches!(parse_document(bad_comment), Err(NzbParseError::XmlSyntax(_))));
         }
-        assert_eq!(strip_headers("<!-- unclosed 🦀"), "<!-- unclosed 🦀");
+        assert_eq!(strip_headers("<!-- unclosed 🦀").unwrap(), "<!-- unclosed 🦀");
+    }
+
+    #[rstest]
+    #[case(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><nzb></nzb>"#)]
+    #[case(r#"<?xml version='1.0' standalone='no'?><nzb></nzb>"#)]
+    fn test_strip_headers_accepts_valid_xml_declaration(#[case] input: &str) {
+        assert_eq!(strip_headers(input).unwrap(), "<nzb></nzb>");
+    }
+
+    #[rstest]
+    #[case::empty(r#"<?xml?><nzb></nzb>"#)]
+    #[case::xml_stylesheet(r#"<?xml-stylesheet type="text/xsl"?><nzb></nzb>"#)]
+    #[case::uppercase(r#"<?XML version="1.0"?><nzb></nzb>"#)]
+    #[case::duplicate(r#"<?xml version="1.0"?><?xml version="1.0"?><nzb></nzb>"#)]
+    #[case::after_comment(r#"<!-- comment --><?xml version="1.0"?><nzb></nzb>"#)]
+    #[case::junk(r#"<?xml ??? ?><nzb></nzb>"#)]
+    #[case::bad_version(r#"<?xml version="9.9"?><nzb></nzb>"#)]
+    #[case::empty_encoding(r#"<?xml version="1.0" encoding=""?><nzb></nzb>"#)]
+    #[case::bad_encoding(r#"<?xml version="1.0" encoding="??? 🦀"?><nzb></nzb>"#)]
+    #[case::unknown_attr(r#"<?xml version="1.0" foo="bar"?><nzb></nzb>"#)]
+    #[case::bad_standalone(r#"<?xml version="1.0" standalone="maybe"?><nzb></nzb>"#)]
+    #[case::unicode_ws("<?xml version\u{00a0}=\u{00a0}\"1.0\"?><nzb></nzb>")]
+    #[case::unclosed(r#"<?xml version="1.0" unclosed"#)]
+    fn test_strip_headers_rejects_invalid_xml_declaration(#[case] input: &str) {
+        assert_eq!(strip_headers(input), Err(NzbParseError::InvalidXmlDeclaration));
+        assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
     }
 }

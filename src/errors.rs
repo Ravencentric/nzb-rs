@@ -70,6 +70,10 @@ pub enum NzbParseError {
     #[error("The NZB document is not valid XML and could not be parsed: {0}")]
     XmlSyntax(String),
 
+    /// Indicates that the NZB document has an invalid or unsupported XML declaration.
+    #[error("The NZB document has an invalid or unsupported XML declaration.")]
+    InvalidXmlDeclaration,
+
     /// Indicates that the XML root element is not `'nzb'`.
     #[error("The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.")]
     InvalidRootElement,
