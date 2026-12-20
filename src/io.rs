@@ -25,7 +25,7 @@ fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
     Ok(decompressed)
 }
 
-fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileError> {
+fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileError> {
     let file = fs::File::open(path).map_err(|source| NzbFromFileError::Io {
         path: path.to_path_buf(),
         source,
@@ -82,7 +82,7 @@ fn decode_bytes_with_limit(bytes: &[u8], limit: usize) -> Result<Cow<'_, str>, N
 
 /// Reads a file from disk, capping the read at 512 MiB.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, NzbFromFileError> {
-    read_bounded(path, MAX_INPUT_SIZE)
+    read_with_limit(path, MAX_INPUT_SIZE)
 }
 
 /// Decodes raw UTF-8 or gzip-compressed bytes into XML text, capping input at 512 MiB.
@@ -107,15 +107,15 @@ mod tests {
     }
 
     #[test]
-    fn test_read_bounded_size_limit() {
+    fn test_read_with_limit() {
         let path = Path::new("tests/nzbs/spec_example.nzb");
         let xml = fs::read(path).unwrap();
 
-        let exact = read_bounded(path, xml.len()).unwrap();
+        let exact = read_with_limit(path, xml.len()).unwrap();
         assert_eq!(exact, xml);
 
         let too_small = xml.len() - 1;
-        let err = read_bounded(path, too_small).unwrap_err();
+        let err = read_with_limit(path, too_small).unwrap_err();
         assert_eq!(err.path(), path);
         assert!(matches!(
             err,
