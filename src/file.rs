@@ -274,10 +274,9 @@ mod tests {
         let unnumbered_a = File::new("a", ts, "\"a.nfo\"", ["g"], [seg(1)]).unwrap();
         let unnumbered_r = File::new("a", ts, "\"release.nfo\"", ["g"], [seg(1)]).unwrap();
 
-        assert!(f2 < f10);
-        assert!(f10 < unnumbered_a);
-        assert!(unnumbered_a < unnumbered_r);
-        assert!(unnumbered_r > f2);
+        let mut files = [unnumbered_r.clone(), f10.clone(), unnumbered_a.clone(), f2.clone()];
+        files.sort();
+        assert_eq!(files, [f2, f10, unnumbered_a, unnumbered_r]);
     }
 
     #[cfg(feature = "serde")]
