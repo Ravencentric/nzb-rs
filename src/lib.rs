@@ -2,6 +2,7 @@
 
 mod errors;
 mod file;
+mod io;
 mod meta;
 mod nzb;
 mod parser;
