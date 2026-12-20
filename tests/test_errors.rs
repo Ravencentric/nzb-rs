@@ -454,3 +454,10 @@ fn test_file_error_reports_index() {
 fn test_invalid_xml_declaration(#[case] input: &str) {
     assert_eq!(Nzb::parse(input).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
 }
+
+#[rstest]
+#[case::non_nzb(r#"<!DOCTYPE html><nzb></nzb>"#)]
+#[case::bracket_block("<!DOCTYPE nzb [\n    <!ELEMENT nzb ANY>\n]>\n<nzb></nzb>")]
+fn test_invalid_doctype(#[case] input: &str) {
+    assert_eq!(Nzb::parse(input).unwrap_err(), NzbParseError::InvalidDoctype);
+}
