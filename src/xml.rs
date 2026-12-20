@@ -9,6 +9,12 @@ const DECLARATIONS: &[&str] = &[
     r#"<?xml version="1.0"?>"#,
 ];
 
+const DOCTYPES: &[&str] = &[
+    r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">"#,
+    r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "https://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">"#,
+    r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.0//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.0.dtd">"#,
+];
+
 fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
     s.as_bytes()
         .get(..prefix.len())
@@ -140,12 +146,75 @@ fn strip_comment(s: &str) -> Option<&str> {
     Some(after)
 }
 
-/// Strips the leading BOM, `<?xml ...?>`, comments, and `<!DOCTYPE ...>` before `<nzb>`.
+/// Strips a leading `<!DOCTYPE nzb ...>` header.
+///
+/// Checks the common NZB 1.1 / 1.0 headers first, then falls back to accepting
+/// `<!DOCTYPE nzb>`, `<!DOCTYPE nzb SYSTEM "...">`, or `<!DOCTYPE nzb PUBLIC "..." "...">`.
+/// Anything else (non-`nzb`, `[...]` blocks, or broken syntax) returns `InvalidDoctype`.
+fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
+    for doctype in DOCTYPES {
+        if let Some(after) = s.strip_prefix(doctype) {
+            return Ok(Some(after));
+        }
+    }
+
+    if !starts_with_ignore_ascii_case(s, "<!DOCTYPE") {
+        return Ok(None);
+    }
+
+    // <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
+    //          ^
+    // Reject wrong casing like `<!doctype ...>`.
+    let rest = s.strip_prefix("<!DOCTYPE").ok_or(NzbParseError::InvalidDoctype)?;
+    // Reject `<!DOCTYPEfoo>`.
+    let rest = strip_ascii_ws(rest).ok_or(NzbParseError::InvalidDoctype)?;
+
+    // <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
+    //              ^
+    let rest = rest.strip_prefix("nzb").ok_or(NzbParseError::InvalidDoctype)?;
+
+    // If whitespace follows `nzb`, allow optional `PUBLIC "..." "..."` or `SYSTEM "..."`.
+    // Otherwise (e.g. `<!DOCTYPE nzb>` or `<!DOCTYPE nzbfoo>`), fall through to the `>` check.
+    let rest = if let Some(after_nzb) = strip_ascii_ws(rest) {
+        if let Some(after) = after_nzb.strip_prefix("PUBLIC").and_then(strip_ascii_ws) {
+            // PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
+            //                                     ^
+            let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
+            // Need whitespace between the two quoted strings (rejects `PUBLIC "a""b"`).
+            let after = strip_ascii_ws(after).ok_or(NzbParseError::InvalidDoctype)?;
+            // PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
+            //                                                              ^
+            let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
+            after
+        } else if let Some(after) = after_nzb.strip_prefix("SYSTEM").and_then(strip_ascii_ws) {
+            // SYSTEM "http://.../nzb-1.1.dtd"><nzb>
+            //                                ^
+            let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
+            after
+        } else {
+            after_nzb
+        }
+    } else {
+        // <!DOCTYPE nzb><nzb>
+        //              ^
+        rest
+    };
+
+    // ...><nzb>
+    //     ^
+    // Only `>` is allowed here — rejects `[...]` blocks, `<!DOCTYPE nzbfoo>`, or extra junk.
+    rest.trim_ascii_start()
+        .strip_prefix('>')
+        .map(Some)
+        .ok_or(NzbParseError::InvalidDoctype)
+}
+
+/// Strips the leading BOM, `<?xml ...?>`, comments, and `<!DOCTYPE nzb ...>` before `<nzb>`.
 ///
 /// ```text
-/// [BOM]<?xml ... ?><!-- ... --><!DOCTYPE ...><!-- ... --><nzb>...
-///      ^           ^           ^             ^           ^
-///      1. BOM/trim 2. xml      3. comments   4. doctype  5. comments -> root
+/// [BOM]<?xml ... ?><!-- ... --><!DOCTYPE nzb ...><!-- ... --><nzb>...
+///      ^           ^           ^                 ^           ^
+///      1. BOM/trim 2. xml      3. comments       4. doctype  5. comments -> root
 /// ```
 fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
     let mut s = xml.strip_prefix('\u{feff}').unwrap_or(xml).trim_ascii();
@@ -158,22 +227,20 @@ fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
         s = after.trim_ascii_start();
     }
 
-    // Strip DOCTYPE: <!DOCTYPE ... >
-    if s.as_bytes()
-        .get(..9)
-        .is_some_and(|p| p.eq_ignore_ascii_case(b"<!DOCTYPE"))
-        && let Some(end) = s.find('>')
-    {
-        s = s[end + 1..].trim_ascii_start();
+    if let Some(after) = strip_doctype(s)? {
+        s = after.trim_ascii_start();
     }
 
     while let Some(after) = strip_comment(s) {
         s = after.trim_ascii_start();
     }
 
-    // Reject duplicate/late `<?xml ...?>` headers.
+    // Reject duplicate/late `<?xml ...?>` or `<!DOCTYPE ...>` headers.
     if starts_with_ignore_ascii_case(s, "<?xml") {
         return Err(NzbParseError::InvalidXmlDeclaration);
+    }
+    if starts_with_ignore_ascii_case(s, "<!DOCTYPE") {
+        return Err(NzbParseError::InvalidDoctype);
     }
 
     Ok(s)
@@ -368,5 +435,46 @@ mod tests {
     fn test_strip_headers_rejects_invalid_xml_declaration(#[case] input: &str) {
         assert_eq!(strip_headers(input), Err(NzbParseError::InvalidXmlDeclaration));
         assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidXmlDeclaration);
+    }
+
+    #[rstest]
+    #[case::nzb_1_0(
+        r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.0//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.0.dtd"><nzb></nzb>"#
+    )]
+    #[case::nzb_1_1_https(
+        r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "https://www.newzbin.com/DTD/nzb/nzb-1.1.dtd"><nzb></nzb>"#
+    )]
+    #[case::public_with_brackets_and_gt(
+        r#"<!DOCTYPE nzb PUBLIC "-//foo>bar[baz//" "http://example.com/a>b.dtd"><nzb></nzb>"#
+    )]
+    #[case::system_single_quotes(r#"<!DOCTYPE nzb SYSTEM 'http://example.com/nzb.dtd'><nzb></nzb>"#)]
+    #[case::bare(r#"<!DOCTYPE nzb><nzb></nzb>"#)]
+    #[case::bare_with_trailing_ws(r#"<!DOCTYPE nzb   ><nzb></nzb>"#)]
+    fn test_strip_headers_accepts_valid_doctype(#[case] input: &str) {
+        assert_eq!(strip_headers(input).unwrap(), "<nzb></nzb>");
+        assert!(parse_document(input).is_ok());
+    }
+
+    #[rstest]
+    #[case::bracket_block(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE nzb [\n    <!ELEMENT nzb ANY>\n    <!ENTITY x \"a]b>c\">\n]>\n<nzb></nzb>"
+    )]
+    #[case::non_nzb(r#"<!DOCTYPE html><nzb></nzb>"#)]
+    #[case::prefix_trick(r#"<!DOCTYPE nzbfoo><nzb></nzb>"#)]
+    #[case::duplicate(r#"<!DOCTYPE nzb><!DOCTYPE nzb><nzb></nzb>"#)]
+    #[case::junk(r#"<!DOCTYPE nzb ???!!!><nzb></nzb>"#)]
+    #[case::incomplete_public(r#"<!DOCTYPE nzb PUBLIC "only-one"><nzb></nzb>"#)]
+    #[case::extra_literal(r#"<!DOCTYPE nzb PUBLIC "a" "b" "c"><nzb></nzb>"#)]
+    #[case::no_ws_between_public_strings(r#"<!DOCTYPE nzb PUBLIC "a""b"><nzb></nzb>"#)]
+    #[case::lowercase_doctype(r#"<!doctype nzb><nzb></nzb>"#)]
+    #[case::uppercase_nzb(r#"<!DOCTYPE NZB><nzb></nzb>"#)]
+    #[case::lowercase_public(r#"<!DOCTYPE nzb public "a" "b"><nzb></nzb>"#)]
+    #[case::lowercase_system(r#"<!DOCTYPE nzb system "a"><nzb></nzb>"#)]
+    #[case::unclosed_bracket_block(r#"<!DOCTYPE nzb [ <!ELEMENT nzb ANY>"#)]
+    #[case::unclosed_comment_in_bracket_block("<!DOCTYPE nzb [ <!-- unclosed 🦀 ]>")]
+    #[case::unclosed_quote("<!DOCTYPE nzb \"unclosed 🦀")]
+    fn test_strip_headers_rejects_invalid_doctype(#[case] input: &str) {
+        assert_eq!(strip_headers(input), Err(NzbParseError::InvalidDoctype));
+        assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidDoctype);
     }
 }

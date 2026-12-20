@@ -74,6 +74,10 @@ pub enum NzbParseError {
     #[error("The NZB document has an invalid or unsupported XML declaration.")]
     InvalidXmlDeclaration,
 
+    /// Indicates that the NZB document has an invalid or unsupported `DOCTYPE` declaration.
+    #[error("The NZB document has an invalid or unsupported DOCTYPE declaration.")]
+    InvalidDoctype,
+
     /// Indicates that the XML root element is not `'nzb'`.
     #[error("The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.")]
     InvalidRootElement,
