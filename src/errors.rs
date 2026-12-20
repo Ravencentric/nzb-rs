@@ -144,10 +144,10 @@ pub enum NzbFromBytesError {
     )]
     GzipUnsupported,
 
-    /// Indicates that the Gzip-decompressed input exceeded the maximum allowed size.
-    #[error("The decompressed NZB input exceeds the maximum allowed size of {limit} bytes.")]
-    DecompressedSizeLimit {
-        /// The maximum allowed decompressed size in bytes.
+    /// Indicates that the NZB input (or its gzip-decompressed contents) exceeded the maximum allowed size.
+    #[error("The NZB input exceeds the maximum allowed size of {limit} bytes.")]
+    SizeLimit {
+        /// The maximum allowed size in bytes.
         limit: usize,
     },
 
@@ -206,15 +206,15 @@ pub enum NzbFromFileError {
         path: PathBuf,
     },
 
-    /// Indicates that the Gzip-decompressed file contents exceeded the maximum allowed size.
+    /// Indicates that the NZB file (or its gzip-decompressed contents) exceeded the maximum allowed size.
     #[error(
-        "The decompressed NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
+        "The NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
         path.display()
     )]
-    DecompressedSizeLimit {
+    SizeLimit {
         /// The path to the file.
         path: PathBuf,
-        /// The maximum allowed decompressed size in bytes.
+        /// The maximum allowed size in bytes.
         limit: usize,
     },
 
@@ -238,7 +238,7 @@ impl NzbFromFileError {
             | Self::Utf8 { path, .. }
             | Self::Gzip { path, .. }
             | Self::GzipUnsupported { path }
-            | Self::DecompressedSizeLimit { path, .. }
+            | Self::SizeLimit { path, .. }
             | Self::Parse { path, .. } => path,
         }
     }
@@ -248,7 +248,7 @@ impl NzbFromFileError {
             NzbFromBytesError::Utf8(source) => Self::Utf8 { path, source },
             NzbFromBytesError::Gzip(source) => Self::Gzip { path, source },
             NzbFromBytesError::GzipUnsupported => Self::GzipUnsupported { path },
-            NzbFromBytesError::DecompressedSizeLimit { limit } => Self::DecompressedSizeLimit { path, limit },
+            NzbFromBytesError::SizeLimit { limit } => Self::SizeLimit { path, limit },
             NzbFromBytesError::Parse(source) => Self::Parse { path, source },
         }
     }
