@@ -32,6 +32,10 @@ impl MetaType {
 }
 
 /// Represents optional creator-definable metadata in an NZB.
+///
+/// Whitespace-only values and keys are ignored when building or deserializing.
+/// Standard metadata keys (`title`, `category`, `password`, `tag`) belong on their
+/// dedicated fields and are ignored if passed through `extra` / `extras`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Meta {
@@ -79,7 +83,9 @@ impl<'de> serde::Deserialize<'de> for Meta {
 
 /// Builder for constructing a [`Meta`] instance.
 ///
-/// Whitespace-only keys and values are ignored.
+/// Whitespace-only keys and values are ignored. Standard metadata keys
+/// (`title`, `category`, `password`, `tag`) must use their dedicated setter
+/// methods and are ignored by [`MetaBuilder::extra`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MetaBuilder {
     title: Option<String>,
@@ -150,12 +156,12 @@ impl MetaBuilder {
 
     /// Adds an extra metadata entry for `key`.
     ///
-    /// Keys matching spec-defined types (`title`, `category`, `password`, `tag`)
-    /// are routed to their corresponding fields.
+    /// Whitespace-only keys/values and standard metadata keys (`title`, `category`,
+    /// `password`, `tag`, case-insensitive) are ignored.
     #[must_use]
     pub fn extra(mut self, key: impl AsRef<str>, value: impl Into<String>) -> Self {
         let key = key.as_ref().trim();
-        if key.is_empty() {
+        if key.is_empty() || MetaType::parse(key).is_some() {
             return self;
         }
 
@@ -164,15 +170,7 @@ impl MetaBuilder {
             return self;
         }
 
-        match MetaType::parse(key) {
-            Some(MetaType::Title) => self.title = Some(value),
-            Some(MetaType::Password) => self.passwords.push(value),
-            Some(MetaType::Tag) => self.tags.push(value),
-            Some(MetaType::Category) => self.category = Some(value),
-            None => {
-                self.extras.entry(key.to_lowercase()).or_default().push(value);
-            }
-        }
+        self.extras.entry(key.to_lowercase()).or_default().push(value);
         self
     }
 
@@ -302,8 +300,8 @@ impl Meta {
     /// Non-standard metadata values associated with `key`, or an empty slice if absent.
     /// Lookup is case-insensitive.
     #[must_use]
-    pub fn extra(&self, key: &str) -> &[String] {
-        let key = key.trim();
+    pub fn extra(&self, key: impl AsRef<str>) -> &[String] {
+        let key = key.as_ref().trim();
         if key.is_empty() {
             return &[];
         }
@@ -555,15 +553,19 @@ mod tests {
             .extra("x-source", "Backup")
             .extra("   ", "ignored")
             .extra("x-blank", "   ")
+            .extra("TITLE", "Fake")
+            .extra("CATEGORY", "TV")
             .extra("TAG", "HEVC")
             .extra("PASSWORD", "pw3")
             .build();
 
         assert_eq!(meta.title(), Some("My Release"));
         assert_eq!(meta.category(), Some("Movies"));
-        assert_eq!(meta.passwords(), ["pw1", "pw2", "pw3"]);
-        assert_eq!(meta.tags(), ["HD", "x265", "HEVC"]);
+        assert_eq!(meta.passwords(), ["pw1", "pw2"]);
+        assert_eq!(meta.tags(), ["HD", "x265"]);
         assert_eq!(meta.extra("x-source"), ["Indexer", "Backup"]);
+        assert_eq!(meta.extra(String::from("X-SOURCE")), ["Indexer", "Backup"]);
+        assert!(meta.extra("title").is_empty());
         assert_eq!(meta.extras().len(), 1);
     }
 
@@ -587,11 +589,45 @@ mod tests {
         assert!(partial.passwords().is_empty());
         assert_eq!(partial.extras().len(), 0);
 
-        let messy: Meta =
-            serde_json::from_str(r#"{"title": "   ", "extras": {"X-Foo": ["val", "  "], "TAG": ["HD"]}}"#).unwrap();
+        let messy: Meta = serde_json::from_str(
+            r#"{
+                "title": "   ",
+                "extras": {
+                    "X-Foo": ["val", "  "],
+                    "TITLE": ["Fake"],
+                    "CATEGORY": ["TV"],
+                    "PASSWORD": ["pw"],
+                    "TAG": ["HD"]
+                }
+            }"#,
+        )
+        .unwrap();
         assert_eq!(messy.title(), None);
-        assert_eq!(messy.tags(), ["HD"]);
+        assert_eq!(messy.category(), None);
+        assert!(messy.passwords().is_empty());
+        assert!(messy.tags().is_empty());
         assert_eq!(messy.extra("x-foo"), ["val"]);
         assert_eq!(messy.extras().len(), 1);
+
+        let explicit: Meta = serde_json::from_str(
+            r#"{
+                "title": "Real",
+                "category": "Movies",
+                "passwords": ["p1"],
+                "tags": ["HD"],
+                "extras": {
+                    "TITLE": ["Fake"],
+                    "CATEGORY": ["TV"],
+                    "PASSWORD": ["p2"],
+                    "TAG": ["x265"]
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(explicit.title(), Some("Real"));
+        assert_eq!(explicit.category(), Some("Movies"));
+        assert_eq!(explicit.passwords(), ["p1"]);
+        assert_eq!(explicit.tags(), ["HD"]);
+        assert_eq!(explicit.extras().len(), 0);
     }
 }
