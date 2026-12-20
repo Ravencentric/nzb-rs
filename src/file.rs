@@ -41,9 +41,15 @@ impl fmt::Debug for File {
 
 impl Ord for File {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.cache
-            .filenum
-            .cmp(&other.cache.filenum)
+        // Order numbered files (`[1/10]`, `[2/10]`, ...) before unnumbered files.
+        let numbered = match (self.cache.filenum, other.cache.filenum) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        };
+
+        numbered
             .then_with(|| self.subject.cmp(&other.subject))
             .then_with(|| self.posted_at.cmp(&other.posted_at))
             .then_with(|| self.poster.cmp(&other.poster))
@@ -265,7 +271,12 @@ mod tests {
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let f2 = File::new("a", ts, "[2/10] - \"b.mkv\"", ["g"], [seg(1)]).unwrap();
         let f10 = File::new("a", ts, "[10/10] - \"a.mkv\"", ["g"], [seg(1)]).unwrap();
-        assert!(f2 < f10);
+        let unnumbered_a = File::new("a", ts, "\"a.nfo\"", ["g"], [seg(1)]).unwrap();
+        let unnumbered_r = File::new("a", ts, "\"release.nfo\"", ["g"], [seg(1)]).unwrap();
+
+        let mut files = [unnumbered_r.clone(), f10.clone(), unnumbered_a.clone(), f2.clone()];
+        files.sort();
+        assert_eq!(files, [f2, f10, unnumbered_a, unnumbered_r]);
     }
 
     #[cfg(feature = "serde")]
