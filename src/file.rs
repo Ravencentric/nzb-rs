@@ -200,7 +200,7 @@ impl File {
         self.name().and_then(subject::file_extension)
     }
 
-    /// Return [`true`] if the file has the specified extension, [`false`] otherwise.
+    /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
     ///
     /// This method ensures consistent extension comparison
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
@@ -210,19 +210,19 @@ impl File {
             .is_some_and(|name| subject::has_extension(name, ext.as_ref()))
     }
 
-    /// Return [`true`] if the file is a `.par2` file, [`false`] otherwise.
+    /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
     #[must_use]
     pub fn is_par2(&self) -> bool {
         self.name().is_some_and(subject::is_par2)
     }
 
-    /// Return [`true`] if the file is a `.rar` file, [`false`] otherwise.
+    /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[must_use]
     pub fn is_rar(&self) -> bool {
         self.name().is_some_and(subject::is_rar)
     }
 
-    /// Return [`true`] if the file is obfuscated, [`false`] otherwise.
+    /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.stem().is_none_or(subject::is_obfuscated)

@@ -30,8 +30,12 @@ fn main() -> Result<(), NzbParseError> {
     let xml = r#"
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-        <nzb
-            xmlns="http://www.newzbin.com/DTD/2003/nzb">
+        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+            <head>
+                <meta type="title">Big Buck Bunny</meta>
+                <meta type="category">TV</meta>
+                <meta type="imdb">tt1254207</meta>
+            </head>
             <file poster="John &lt;nzb@nowhere.example&gt;" date="1706440708" subject="[1/1] - &quot;Big Buck Bunny - S01E01.mkv&quot; yEnc (1/2) 1478616">
                 <groups>
                     <group>alt.binaries.boneless</group>
@@ -43,17 +47,40 @@ fn main() -> Result<(), NzbParseError> {
             </file>
         </nzb>
         "#;
+
     let nzb = Nzb::parse(xml)?;
-    println!("{:#?}", nzb);
-    assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    assert_eq!(nzb.meta().title(), Some("Big Buck Bunny"));
+    assert_eq!(nzb.meta().extra("imdb"), ["tt1254207"]);
+
+    let primary = nzb.files().primary();
+    assert_eq!(primary.name(), Some("Big Buck Bunny - S01E01.mkv"));
+    assert!(primary.segments().gaps().is_empty());
+    assert!(nzb.par2().is_empty());
+    Ok(())
+}
+```
+
+Or read directly from disk (plain `.nzb` or gzip-compressed `.nzb.gz`, detected automatically):
+
+```rust,no_run
+use nzb_rs::{Nzb, NzbFromFileError};
+
+fn main() -> Result<(), NzbFromFileError> {
+    let nzb = Nzb::from_file("release.nzb.gz")?;
+    println!(
+        "{} ({} bytes)",
+        nzb.files().primary().name().unwrap_or("unknown"),
+        nzb.size()
+    );
     Ok(())
 }
 ```
 
 ## Safety
 
-- This library must not panic. Any panic should be considered a bug and reported.
-- This library uses [`roxmltree`](https://crates.io/crates/roxmltree) for parsing the NZB. `roxmltree` is written entirely in safe Rust, so by Rust's guarantees the worst that a malicious NZB can do is to cause a panic.
+- `nzb-rs` forbids `unsafe` code and uses [`roxmltree`](https://crates.io/crates/roxmltree) (also written in safe Rust) for XML parsing with DTD entity expansion disabled.
+- File reads, raw byte inputs, and gzip decompression are capped at 512 MiB to guard against excessive memory use and decompression bombs.
+- Parsing untrusted input should never panic; any panic is a bug and should be reported.
 
 ## Acknowledgements
 
