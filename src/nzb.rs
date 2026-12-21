@@ -135,7 +135,8 @@ impl Nzb {
     /// Gzip-compressed input is detected automatically and decompressed when
     /// the default `gzip` feature is enabled. Input (both raw and decompressed)
     /// is capped at 512 MiB to guard against excessive memory use and
-    /// decompression bombs.
+    /// decompression bombs, and must be valid UTF-8 regardless of any `encoding`
+    /// attribute in the XML declaration.
     ///
     /// # Errors
     ///
@@ -165,7 +166,8 @@ impl Nzb {
     /// Supports both uncompressed and gzip-compressed NZB files (gzip requires
     /// the default `gzip` feature), detected from the file contents rather than
     /// the file extension. Input (both raw file size and decompressed size) is
-    /// capped at 512 MiB.
+    /// capped at 512 MiB, and must be valid UTF-8 regardless of any `encoding`
+    /// attribute in the XML declaration.
     ///
     /// # Errors
     ///
