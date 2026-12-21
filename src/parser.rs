@@ -29,7 +29,8 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
 
         let posted_at = node
             .attribute("date") // Unix timestamp in seconds
-            .and_then(|d| d.parse::<i64>().ok())
+            .and_then(|d| d.trim().parse::<i64>().ok())
+            .filter(|&d| d >= 0)
             .and_then(|d| Timestamp::from_second(d).ok())
             .ok_or(NzbParseError::InvalidFileAttribute {
                 kind: FileAttributeKind::Date,
@@ -56,24 +57,25 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
 
                 "segments" => {
                     for segment in child.children().filter(|n| n.has_tag_name("segment")) {
-                        // Message-ID text is required and must be non-empty.
-                        if let Some(message_id) = segment.text().map(str::trim).filter(|t| !t.is_empty()) {
-                            // Article size is typically ~700KB and safely fits in u32.
-                            let Some(size) = segment.attribute("bytes").and_then(|bytes| bytes.parse::<u32>().ok())
-                            else {
-                                continue;
-                            };
-                            let Some(number) = segment
-                                .attribute("number")
-                                .and_then(|number| number.parse::<u32>().ok())
-                                .filter(|&number| number > 0)
-                            else {
-                                continue;
-                            };
+                        let Some(message_id) = segment.text().map(str::trim) else {
+                            continue;
+                        };
+                        // Article size is typically ~700KB and safely fits in u32.
+                        let Some(size) = segment
+                            .attribute("bytes")
+                            .and_then(|bytes| bytes.trim().parse::<u32>().ok())
+                        else {
+                            continue;
+                        };
+                        let Some(number) = segment
+                            .attribute("number")
+                            .and_then(|number| number.trim().parse::<u32>().ok())
+                        else {
+                            continue;
+                        };
 
-                            if let Ok(seg) = Segment::new(number, size, message_id) {
-                                segments.push(seg);
-                            }
+                        if let Ok(seg) = Segment::new(number, size, message_id) {
+                            segments.push(seg);
                         }
                     }
                 }
@@ -93,6 +95,8 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::xml;
 
@@ -198,5 +202,67 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, NzbParseError::MissingSegments { index: 0 });
+    }
+
+    #[test]
+    fn test_whitespace_padded_numeric_attributes_and_zero_date() {
+        let files = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date=" 1071674882 " subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes=" 100 " number=" 1 ">id1@example</segment>
+                    </segments>
+                </file>
+                <file poster="poster" date="0" subject="&quot;epoch.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="50" number="1">id2@example</segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(files[0].posted_at(), Timestamp::from_second(1_071_674_882).unwrap());
+        assert_eq!(
+            files[0].segments().as_slice(),
+            [Segment::new(1, 100, "id1@example").unwrap()]
+        );
+        assert_eq!(files[1].posted_at(), Timestamp::UNIX_EPOCH);
+    }
+
+    #[rstest]
+    #[case::minus_one("-1")]
+    #[case::far_past("-100000")]
+    fn test_negative_date_rejected(#[case] date: &str) {
+        let xml = format!(
+            r#"
+            <nzb>
+                <file poster="poster" date="{date}" subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="100" number="1">id1@example</segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#
+        );
+
+        assert_eq!(
+            parse(&xml).unwrap_err(),
+            NzbParseError::InvalidFileAttribute {
+                kind: FileAttributeKind::Date,
+                index: 0,
+            }
+        );
     }
 }
