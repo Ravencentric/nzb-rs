@@ -21,9 +21,20 @@ fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
 }
 
-/// Strips one or more leading ASCII whitespace characters.
-fn strip_ascii_ws(s: &str) -> Option<&str> {
-    let trimmed = s.trim_ascii_start();
+// XML only allows these four whitespace characters (not ASCII form feed `\x0C`).
+const XML_WS: [char; 4] = [' ', '\t', '\n', '\r'];
+
+fn trim_xml_ws(s: &str) -> &str {
+    s.trim_matches(XML_WS)
+}
+
+fn trim_xml_ws_start(s: &str) -> &str {
+    s.trim_start_matches(XML_WS)
+}
+
+/// Strips one or more leading XML whitespace characters.
+fn strip_xml_ws(s: &str) -> Option<&str> {
+    let trimmed = trim_xml_ws_start(s);
     (trimmed.len() < s.len()).then_some(trimmed)
 }
 
@@ -52,8 +63,8 @@ fn strip_quoted(s: &str) -> Option<(&str, &str)> {
 ///        value after
 /// ```
 fn strip_attr<'a>(s: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
-    let rest = s.strip_prefix(name)?.trim_ascii_start();
-    let rest = rest.strip_prefix('=')?.trim_ascii_start();
+    let rest = trim_xml_ws_start(s.strip_prefix(name)?);
+    let rest = trim_xml_ws_start(rest.strip_prefix('=')?);
     strip_quoted(rest)
 }
 
@@ -90,7 +101,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
     // Reject wrong casing like `<?XML ...?>`.
     let rest = s.strip_prefix("<?xml").ok_or(NzbParseError::InvalidXmlDeclaration)?;
     // Must have whitespace after `<?xml` (rejects `<?xml?>` and `<?xml-stylesheet ...?>`).
-    let rest = strip_ascii_ws(rest).ok_or(NzbParseError::InvalidXmlDeclaration)?;
+    let rest = strip_xml_ws(rest).ok_or(NzbParseError::InvalidXmlDeclaration)?;
 
     // <?xml version="1.0" encoding="UTF-8" standalone="yes" ?><nzb>
     //                    ^
@@ -100,7 +111,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
     }
 
     // Optional `encoding="..."` (needs whitespace before it).
-    if let Some(after_ws) = strip_ascii_ws(rest)
+    if let Some(after_ws) = strip_xml_ws(rest)
         && let Some((encoding, after)) = strip_attr(after_ws, "encoding")
     {
         if !is_valid_encoding(encoding) {
@@ -110,7 +121,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
     }
 
     // Optional `standalone="yes"|"no"` (needs whitespace before it).
-    if let Some(after_ws) = strip_ascii_ws(rest)
+    if let Some(after_ws) = strip_xml_ws(rest)
         && let Some((standalone, after)) = strip_attr(after_ws, "standalone")
     {
         if !matches!(standalone, "yes" | "no") {
@@ -122,7 +133,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
     // ... ?><nzb>
     //       ^
     // Only `?>` is allowed here — rejects unknown attributes or extra junk.
-    rest.trim_ascii_start()
+    trim_xml_ws_start(rest)
         .strip_prefix("?>")
         .map(Some)
         .ok_or(NzbParseError::InvalidXmlDeclaration)
@@ -167,7 +178,7 @@ fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
     // Reject wrong casing like `<!doctype ...>`.
     let rest = s.strip_prefix("<!DOCTYPE").ok_or(NzbParseError::InvalidDoctype)?;
     // Reject `<!DOCTYPEfoo>`.
-    let rest = strip_ascii_ws(rest).ok_or(NzbParseError::InvalidDoctype)?;
+    let rest = strip_xml_ws(rest).ok_or(NzbParseError::InvalidDoctype)?;
 
     // <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
     //              ^
@@ -175,18 +186,18 @@ fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
 
     // If whitespace follows `nzb`, allow optional `PUBLIC "..." "..."` or `SYSTEM "..."`.
     // Otherwise (e.g. `<!DOCTYPE nzb>` or `<!DOCTYPE nzbfoo>`), fall through to the `>` check.
-    let rest = if let Some(after_nzb) = strip_ascii_ws(rest) {
-        if let Some(after) = after_nzb.strip_prefix("PUBLIC").and_then(strip_ascii_ws) {
+    let rest = if let Some(after_nzb) = strip_xml_ws(rest) {
+        if let Some(after) = after_nzb.strip_prefix("PUBLIC").and_then(strip_xml_ws) {
             // PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
             //                                     ^
             let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
             // Need whitespace between the two quoted strings (rejects `PUBLIC "a""b"`).
-            let after = strip_ascii_ws(after).ok_or(NzbParseError::InvalidDoctype)?;
+            let after = strip_xml_ws(after).ok_or(NzbParseError::InvalidDoctype)?;
             // PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://.../nzb-1.1.dtd"><nzb>
             //                                                              ^
             let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
             after
-        } else if let Some(after) = after_nzb.strip_prefix("SYSTEM").and_then(strip_ascii_ws) {
+        } else if let Some(after) = after_nzb.strip_prefix("SYSTEM").and_then(strip_xml_ws) {
             // SYSTEM "http://.../nzb-1.1.dtd"><nzb>
             //                                ^
             let (_, after) = strip_quoted(after).ok_or(NzbParseError::InvalidDoctype)?;
@@ -203,7 +214,7 @@ fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
     // ...><nzb>
     //     ^
     // Only `>` is allowed here — rejects `[...]` blocks, `<!DOCTYPE nzbfoo>`, or extra junk.
-    rest.trim_ascii_start()
+    trim_xml_ws_start(rest)
         .strip_prefix('>')
         .map(Some)
         .ok_or(NzbParseError::InvalidDoctype)
@@ -217,27 +228,30 @@ fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
 ///      1. BOM/trim 2. xml      3. comments       4. doctype  5. comments -> root
 /// ```
 fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
-    let mut s = xml.strip_prefix('\u{feff}').unwrap_or(xml).trim_ascii();
+    let mut s = trim_xml_ws(xml.strip_prefix('\u{feff}').unwrap_or(xml));
 
     if let Some(after) = strip_xml_decl(s)? {
-        s = after.trim_ascii_start();
+        s = trim_xml_ws_start(after);
     }
 
     while let Some(after) = strip_comment(s) {
-        s = after.trim_ascii_start();
+        s = trim_xml_ws_start(after);
     }
 
     if let Some(after) = strip_doctype(s)? {
-        s = after.trim_ascii_start();
+        s = trim_xml_ws_start(after);
     }
 
     while let Some(after) = strip_comment(s) {
-        s = after.trim_ascii_start();
+        s = trim_xml_ws_start(after);
     }
 
-    // Reject duplicate/late `<?xml ...?>` or `<!DOCTYPE ...>` headers.
+    // Reject duplicate/late `<?xml ...?>`, stray `<?...?>`, or duplicate `<!DOCTYPE ...>` headers.
     if starts_with_ignore_ascii_case(s, "<?xml") {
         return Err(NzbParseError::InvalidXmlDeclaration);
+    }
+    if s.starts_with("<?") {
+        return Err(NzbParseError::XmlSyntax("unexpected tag before <nzb>".to_string()));
     }
     if starts_with_ignore_ascii_case(s, "<!DOCTYPE") {
         return Err(NzbParseError::InvalidDoctype);
@@ -431,6 +445,7 @@ mod tests {
     #[case::unknown_attr(r#"<?xml version="1.0" foo="bar"?><nzb></nzb>"#)]
     #[case::bad_standalone(r#"<?xml version="1.0" standalone="maybe"?><nzb></nzb>"#)]
     #[case::unicode_ws("<?xml version\u{00a0}=\u{00a0}\"1.0\"?><nzb></nzb>")]
+    #[case::form_feed("<?xml\x0cversion=\"1.0\"?><nzb></nzb>")]
     #[case::unclosed(r#"<?xml version="1.0" unclosed"#)]
     fn test_strip_headers_rejects_invalid_xml_declaration(#[case] input: &str) {
         assert_eq!(strip_headers(input), Err(NzbParseError::InvalidXmlDeclaration));
@@ -470,11 +485,23 @@ mod tests {
     #[case::uppercase_nzb(r#"<!DOCTYPE NZB><nzb></nzb>"#)]
     #[case::lowercase_public(r#"<!DOCTYPE nzb public "a" "b"><nzb></nzb>"#)]
     #[case::lowercase_system(r#"<!DOCTYPE nzb system "a"><nzb></nzb>"#)]
+    #[case::form_feed("<!DOCTYPE\x0cnzb><nzb></nzb>")]
     #[case::unclosed_bracket_block(r#"<!DOCTYPE nzb [ <!ELEMENT nzb ANY>"#)]
     #[case::unclosed_comment_in_bracket_block("<!DOCTYPE nzb [ <!-- unclosed 🦀 ]>")]
     #[case::unclosed_quote("<!DOCTYPE nzb \"unclosed 🦀")]
     fn test_strip_headers_rejects_invalid_doctype(#[case] input: &str) {
         assert_eq!(strip_headers(input), Err(NzbParseError::InvalidDoctype));
         assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidDoctype);
+    }
+
+    #[rstest]
+    #[case::leading_form_feed("\x0c<?xml version=\"1.0\"?><nzb></nzb>")]
+    #[case::form_feed_before_root("<?xml version=\"1.0\"?>\x0c<nzb></nzb>")]
+    #[case::stray_tag(r#"<?foo bar?><nzb></nzb>"#)]
+    #[case::stray_tag_after_xml_decl(r#"<?xml version="1.0"?><?foo bar?><nzb></nzb>"#)]
+    #[case::stray_tag_before_doctype(r#"<?foo bar?><!DOCTYPE nzb><nzb></nzb>"#)]
+    fn test_parse_document_rejects_form_feed_and_stray_header_tags(#[case] input: &str) {
+        let err = parse_document(input).unwrap_err();
+        assert!(matches!(err, NzbParseError::XmlSyntax(ref msg) if !msg.contains("DTD")));
     }
 }
