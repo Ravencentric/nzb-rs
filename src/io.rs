@@ -15,7 +15,8 @@ const MAX_INPUT_SIZE: usize = 512 * 1024 * 1024;
 fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
     // Read at most `limit + 1` bytes so we can detect overflow without decompressing the rest.
     let mut decoder = MultiGzDecoder::new(bytes).take((limit as u64).saturating_add(1));
-    let mut decompressed = Vec::with_capacity(bytes.len().min(limit));
+    // `+ 1` leaves room for `read_to_end`'s final EOF check without reallocating.
+    let mut decompressed = Vec::with_capacity(bytes.len().min(limit).saturating_add(1));
     decoder
         .read_to_end(&mut decompressed)
         .map_err(NzbFromBytesError::Gzip)?;
@@ -38,7 +39,8 @@ fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileErro
                     limit,
                 });
             }
-            meta.len() as usize
+            // `+ 1` leaves room for `read_to_end`'s final EOF check without doubling the buffer.
+            (meta.len() as usize).saturating_add(1)
         }
         _ => 0,
     };
