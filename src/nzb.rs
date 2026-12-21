@@ -89,6 +89,7 @@ impl Nzb {
 
         Ok(Self { meta, files, split })
     }
+
     /// Parses a string into an [`Nzb`] instance.
     ///
     /// # Errors

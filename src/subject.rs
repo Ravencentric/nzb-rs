@@ -274,7 +274,7 @@ pub(crate) fn is_par2(name: &str) -> bool {
     file_extension(name).is_some_and(|ext| ext.eq_ignore_ascii_case("par2"))
 }
 
-/// Return `true` if the file stem appears to be obfuscated, `false` otherwise.
+/// Returns `true` if the file stem appears to be obfuscated, `false` otherwise.
 ///
 /// Based on SABnzbd’s [`is_probably_obfuscated`][0]. Unlike the original, this
 /// expects only the file stem (basename without extension) and does not handle
