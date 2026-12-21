@@ -128,7 +128,9 @@ impl File {
 
         let subject = subject.into();
         let cache = FileCache {
-            size: segments.iter().map(|s| u64::from(s.size())).sum(),
+            size: segments
+                .iter()
+                .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size()))),
             name: subject::file_name_span(&subject),
             filenum: subject::file_number(&subject),
         };

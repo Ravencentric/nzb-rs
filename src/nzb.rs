@@ -218,7 +218,7 @@ impl Nzb {
     /// Total size of all the files in the NZB.
     #[must_use]
     pub fn size(&self) -> u64 {
-        self.files.iter().map(File::size).sum()
+        self.files.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
     /// Iterator over file names across all entries in the NZB.
@@ -286,7 +286,7 @@ impl<'a> Files<'a> {
     /// Total size of all content files in bytes.
     #[must_use]
     pub fn size(&self) -> u64 {
-        self.0.iter().map(File::size).sum()
+        self.0.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
     /// Iterator over file names across the content files.
@@ -429,7 +429,7 @@ impl<'a> Par2<'a> {
     /// Total size of all `.par2` files in bytes.
     #[must_use]
     pub fn size(&self) -> u64 {
-        self.as_slice().iter().map(File::size).sum()
+        self.as_slice().iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
     /// Percentage of the total NZB size made up by `.par2` files.
