@@ -208,7 +208,8 @@ impl Nzb {
     /// Borrowed view over the non-`.par2` content files in the NZB.
     #[must_use]
     pub fn files(&self) -> Files<'_> {
-        Files::new(&self.files[..self.split])
+        debug_assert!(self.split > 0);
+        Files(&self.files[..self.split])
     }
 
     /// Borrowed view over the `.par2` repair files in the NZB.
@@ -248,11 +249,6 @@ impl Nzb {
 pub struct Files<'a>(&'a [File]);
 
 impl<'a> Files<'a> {
-    fn new(files: &'a [File]) -> Self {
-        debug_assert!(!files.is_empty());
-        Self(files)
-    }
-
     /// Returns the underlying slice of content files.
     #[must_use]
     pub fn as_slice(&self) -> &'a [File] {
