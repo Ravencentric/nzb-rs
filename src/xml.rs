@@ -137,7 +137,7 @@ fn strip_xml_decl(s: &str) -> Result<Option<&str>, NzbParseError> {
 
     // ... ?><nzb>
     //       ^
-    // Only `?>` is allowed here — rejects unknown attributes or extra junk.
+    // Only `?>` is allowed here, rejecting unknown attributes or extra junk.
     trim_xml_ws_start(rest)
         .strip_prefix("?>")
         .map(Some)
@@ -155,7 +155,7 @@ fn strip_comment(s: &str) -> Option<&str> {
     // Strip `<!--` first so broken `<!-->` can't match `-->` inside the opener.
     let rest = s.strip_prefix("<!--")?;
     let (inner, after) = rest.split_once("-->")?;
-    // `--`, trailing `--->`, and control bytes aren't allowed inside XML comments — leave them for `roxmltree` to reject.
+    // `--`, trailing `--->`, and control bytes aren't allowed inside XML comments; leave them for `roxmltree` to reject.
     if inner.contains("--") || inner.ends_with('-') || has_illegal_xml_control(inner) {
         return None;
     }
@@ -218,7 +218,7 @@ fn strip_doctype(s: &str) -> Result<Option<&str>, NzbParseError> {
 
     // ...><nzb>
     //     ^
-    // Only `>` is allowed here — rejects `[...]` blocks, `<!DOCTYPE nzbfoo>`, or extra junk.
+    // Only `>` is allowed here, rejecting `[...]` blocks, `<!DOCTYPE nzbfoo>`, or extra junk.
     trim_xml_ws_start(rest)
         .strip_prefix('>')
         .map(Some)
