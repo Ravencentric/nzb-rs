@@ -38,6 +38,12 @@ fn strip_xml_ws(s: &str) -> Option<&str> {
     (trimmed.len() < s.len()).then_some(trimmed)
 }
 
+/// Returns `true` if `s` contains an ASCII control character forbidden in XML
+/// (anything below `0x20` except `\t`, `\n`, and `\r`).
+fn has_illegal_xml_control(s: &str) -> bool {
+    s.bytes().any(|b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r'))
+}
+
 /// Strips a leading `"..."` or `'...'` quoted string, returning `(inner, after)`.
 ///
 /// ```text
@@ -46,13 +52,12 @@ fn strip_xml_ws(s: &str) -> Option<&str> {
 ///  inner                      after
 /// ```
 fn strip_quoted(s: &str) -> Option<(&str, &str)> {
-    if let Some(rest) = s.strip_prefix('"') {
-        rest.split_once('"')
-    } else if let Some(rest) = s.strip_prefix('\'') {
-        rest.split_once('\'')
+    let (inner, after) = if let Some(rest) = s.strip_prefix('"') {
+        rest.split_once('"')?
     } else {
-        None
-    }
+        s.strip_prefix('\'')?.split_once('\'')?
+    };
+    (!has_illegal_xml_control(inner)).then_some((inner, after))
 }
 
 /// Strips a `name="value"` or `name='value'` attribute, returning `(value, after)`.
@@ -150,8 +155,8 @@ fn strip_comment(s: &str) -> Option<&str> {
     // Strip `<!--` first so broken `<!-->` can't match `-->` inside the opener.
     let rest = s.strip_prefix("<!--")?;
     let (inner, after) = rest.split_once("-->")?;
-    // `--` isn't allowed inside XML comments (nor `--->` at the end) — leave it for `roxmltree` to reject.
-    if inner.contains("--") || inner.ends_with('-') {
+    // `--`, trailing `--->`, and control bytes aren't allowed inside XML comments — leave them for `roxmltree` to reject.
+    if inner.contains("--") || inner.ends_with('-') || has_illegal_xml_control(inner) {
         return None;
     }
     Some(after)
@@ -486,6 +491,8 @@ mod tests {
     #[case::lowercase_public(r#"<!DOCTYPE nzb public "a" "b"><nzb></nzb>"#)]
     #[case::lowercase_system(r#"<!DOCTYPE nzb system "a"><nzb></nzb>"#)]
     #[case::form_feed("<!DOCTYPE\x0cnzb><nzb></nzb>")]
+    #[case::nul_in_system_quote("<!DOCTYPE nzb SYSTEM \"a\x00b\"><nzb></nzb>")]
+    #[case::form_feed_in_public_quote("<!DOCTYPE nzb PUBLIC \"a\x0cb\" \"c\"><nzb></nzb>")]
     #[case::unclosed_bracket_block(r#"<!DOCTYPE nzb [ <!ELEMENT nzb ANY>"#)]
     #[case::unclosed_comment_in_bracket_block("<!DOCTYPE nzb [ <!-- unclosed 🦀 ]>")]
     #[case::unclosed_quote("<!DOCTYPE nzb \"unclosed 🦀")]
@@ -497,6 +504,8 @@ mod tests {
     #[rstest]
     #[case::leading_form_feed("\x0c<?xml version=\"1.0\"?><nzb></nzb>")]
     #[case::form_feed_before_root("<?xml version=\"1.0\"?>\x0c<nzb></nzb>")]
+    #[case::nul_in_comment("<!-- \x00 --><nzb></nzb>")]
+    #[case::form_feed_in_comment("<!-- \x0c --><nzb></nzb>")]
     #[case::stray_tag(r#"<?foo bar?><nzb></nzb>"#)]
     #[case::stray_tag_after_xml_decl(r#"<?xml version="1.0"?><?foo bar?><nzb></nzb>"#)]
     #[case::stray_tag_before_doctype(r#"<?foo bar?><!DOCTYPE nzb><nzb></nzb>"#)]
