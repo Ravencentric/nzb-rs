@@ -318,6 +318,16 @@ impl Meta {
     pub fn extras(&self) -> impl ExactSizeIterator<Item = (&str, &[String])> + DoubleEndedIterator {
         self.extras.iter().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
+
+    /// Returns [`true`] if no metadata fields are populated.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.passwords.is_empty()
+            && self.tags.is_empty()
+            && self.category.is_none()
+            && self.extras.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -629,5 +639,16 @@ mod tests {
         assert_eq!(explicit.passwords(), ["p1"]);
         assert_eq!(explicit.tags(), ["HD"]);
         assert_eq!(explicit.extras().len(), 0);
+    }
+
+    #[rstest]
+    #[case::empty(Meta::new(), true)]
+    #[case::title(Meta::builder().title("My Release").build(), false)]
+    #[case::category(Meta::builder().category("Movies").build(), false)]
+    #[case::password(Meta::builder().password("secret").build(), false)]
+    #[case::tag(Meta::builder().tag("HD").build(), false)]
+    #[case::extra(Meta::builder().extra("imdb", "tt1234567").build(), false)]
+    fn test_meta_is_empty(#[case] meta: Meta, #[case] expected: bool) {
+        assert_eq!(meta.is_empty(), expected);
     }
 }
