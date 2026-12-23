@@ -267,6 +267,18 @@ impl<'a> Files<'a> {
         self.0.len()
     }
 
+    /// First content file in sort order.
+    #[must_use]
+    pub fn first(&self) -> &'a File {
+        self.0.first().expect("files should be non-empty")
+    }
+
+    /// Last content file in sort order.
+    #[must_use]
+    pub fn last(&self) -> &'a File {
+        self.0.last().expect("files should be non-empty")
+    }
+
     /// The main content file (episode, movie, etc.) in the NZB.
     ///
     /// Determined by finding the largest non-`.par2` file, breaking size ties
@@ -687,6 +699,8 @@ mod tests {
         let files = nzb.files();
         assert_eq!(files.len(), 2);
         assert_eq!(files.size(), 1050);
+        assert_eq!(files.first().name(), Some("movie.nfo"));
+        assert_eq!(files.last().name(), Some("movie.mkv"));
         assert_eq!(files.primary().name(), Some("movie.mkv"));
         assert_eq!(files[0].name(), Some("movie.nfo"));
         assert_eq!(files[..2].len(), 2);
