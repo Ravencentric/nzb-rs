@@ -61,10 +61,7 @@ impl FromStr for Nzb {
         }
         let meta = Meta::parse(&nzb);
         let files = parse_files(&nzb)?;
-        Self::new(meta, files).map_err(|err| match err {
-            NzbError::MissingFiles => NzbParseError::MissingFiles,
-            NzbError::OnlyPar2Files => NzbParseError::OnlyPar2Files,
-        })
+        Ok(Self::new(meta, files)?)
     }
 }
 
