@@ -126,6 +126,15 @@ pub enum NzbParseError {
     OnlyPar2Files,
 }
 
+impl From<NzbError> for NzbParseError {
+    fn from(err: NzbError) -> Self {
+        match err {
+            NzbError::MissingFiles => Self::MissingFiles,
+            NzbError::OnlyPar2Files => Self::OnlyPar2Files,
+        }
+    }
+}
+
 /// Represents errors that can occur when parsing an NZB from raw bytes.
 #[derive(Error, Debug)]
 pub enum NzbFromBytesError {
@@ -251,5 +260,19 @@ impl NzbFromFileError {
             NzbFromBytesError::SizeLimit { limit } => Self::SizeLimit { path, limit },
             NzbFromBytesError::Parse(source) => Self::Parse { path, source },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(NzbError::MissingFiles, NzbParseError::MissingFiles)]
+    #[case(NzbError::OnlyPar2Files, NzbParseError::OnlyPar2Files)]
+    fn test_from_nzb_error_for_nzb_parse_error(#[case] err: NzbError, #[case] expected: NzbParseError) {
+        assert_eq!(NzbParseError::from(err), expected);
     }
 }
