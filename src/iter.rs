@@ -10,7 +10,7 @@ use crate::segment::Segment;
 
 /// Iterator over file names, created by [`Nzb::names`](crate::Nzb::names),
 /// [`Files::names`](crate::Files::names), and [`Par2::names`](crate::Par2::names).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 #[must_use = "iterators are lazy and do nothing unless consumed"]
 pub struct Names<'a>(slice::Iter<'a, File>);
 
@@ -42,7 +42,7 @@ impl FusedIterator for Names<'_> {}
 
 /// Iterator over unique posters in sorted order, created by [`Nzb::posters`](crate::Nzb::posters),
 /// [`Files::posters`](crate::Files::posters), and [`Par2::posters`](crate::Par2::posters).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 #[must_use]
 pub struct Posters<'a>(vec::IntoIter<&'a str>);
 
@@ -90,7 +90,7 @@ impl FusedIterator for Posters<'_> {}
 /// Iterator over unique Usenet groups in sorted order, created by
 /// [`Nzb::groups`](crate::Nzb::groups), [`Files::groups`](crate::Files::groups),
 /// and [`Par2::groups`](crate::Par2::groups).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 #[must_use]
 pub struct Groups<'a>(vec::IntoIter<&'a str>);
 
@@ -140,7 +140,7 @@ impl FusedIterator for Groups<'_> {}
 
 /// Iterator over non-standard `(key, values)` metadata entries in sorted key order,
 /// created by [`Meta::extras`](crate::Meta::extras).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 #[must_use = "iterators are lazy and do nothing unless consumed"]
 pub struct Extras<'a>(btree_map::Iter<'a, String, Vec<String>>);
 
@@ -194,15 +194,6 @@ impl<'a> Gaps<'a> {
     }
 }
 
-impl Default for Gaps<'_> {
-    fn default() -> Self {
-        Self {
-            segments: [].iter(),
-            expected: 1,
-        }
-    }
-}
-
 impl Iterator for Gaps<'_> {
     type Item = RangeInclusive<u32>;
 
@@ -239,18 +230,6 @@ mod tests {
         let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let seg = Segment::new(1, 100, "id@example").unwrap();
         File::new(poster, ts, subject, groups.iter().copied(), [seg]).unwrap()
-    }
-
-    #[test]
-    fn test_default_iterators_are_empty() {
-        assert_eq!(Names::default().next(), None);
-        assert_eq!(Posters::default().len(), 0);
-        assert_eq!(Posters::default().next(), None);
-        assert_eq!(Groups::default().len(), 0);
-        assert_eq!(Groups::default().next(), None);
-        assert_eq!(Extras::default().len(), 0);
-        assert_eq!(Extras::default().next(), None);
-        assert_eq!(Gaps::default().next(), None);
     }
 
     #[test]
