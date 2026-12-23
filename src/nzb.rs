@@ -1,5 +1,4 @@
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::Index;
@@ -10,6 +9,7 @@ use std::str::FromStr;
 use crate::errors::{NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError};
 use crate::file::File;
 use crate::io;
+use crate::iter;
 use crate::meta::Meta;
 use crate::parser::parse_files;
 use crate::xml;
@@ -222,22 +222,18 @@ impl Nzb {
     }
 
     /// Iterator over file names across all entries in the NZB.
-    pub fn names(&self) -> impl DoubleEndedIterator<Item = &str> {
-        self.files.iter().filter_map(File::name)
+    pub fn names(&self) -> iter::Names<'_> {
+        iter::Names::new(&self.files)
     }
 
     /// Iterator over unique posters across all entries in the NZB.
-    pub fn posters(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-        self.files.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
+    pub fn posters(&self) -> iter::Posters<'_> {
+        iter::Posters::new(&self.files)
     }
 
     /// Iterator over unique groups across all entries in the NZB.
-    pub fn groups(&self) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator {
-        self.files
-            .iter()
-            .flat_map(|f| f.groups().iter().map(String::as_str))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    pub fn groups(&self) -> iter::Groups<'_> {
+        iter::Groups::new(&self.files)
     }
 }
 
@@ -297,22 +293,18 @@ impl<'a> Files<'a> {
     }
 
     /// Iterator over file names across the content files.
-    pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
-        self.0.iter().filter_map(File::name)
+    pub fn names(&self) -> iter::Names<'a> {
+        iter::Names::new(self.0)
     }
 
     /// Iterator over unique posters across the content files.
-    pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        self.0.iter().map(File::poster).collect::<BTreeSet<_>>().into_iter()
+    pub fn posters(&self) -> iter::Posters<'a> {
+        iter::Posters::new(self.0)
     }
 
     /// Iterator over unique groups across the content files.
-    pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        self.0
-            .iter()
-            .flat_map(|f| f.groups().iter().map(String::as_str))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    pub fn groups(&self) -> iter::Groups<'a> {
+        iter::Groups::new(self.0)
     }
 
     /// Returns [`true`] if any content file has the specified extension.
@@ -452,26 +444,18 @@ impl<'a> Par2<'a> {
     }
 
     /// Iterator over file names across the `.par2` files.
-    pub fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
-        self.as_slice().iter().filter_map(File::name)
+    pub fn names(&self) -> iter::Names<'a> {
+        iter::Names::new(self.as_slice())
     }
 
     /// Iterator over unique posters across the `.par2` files.
-    pub fn posters(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        self.as_slice()
-            .iter()
-            .map(File::poster)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    pub fn posters(&self) -> iter::Posters<'a> {
+        iter::Posters::new(self.as_slice())
     }
 
     /// Iterator over unique groups across the `.par2` files.
-    pub fn groups(&self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + use<'a> {
-        self.as_slice()
-            .iter()
-            .flat_map(|f| f.groups().iter().map(String::as_str))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    pub fn groups(&self) -> iter::Groups<'a> {
+        iter::Groups::new(self.as_slice())
     }
 }
 

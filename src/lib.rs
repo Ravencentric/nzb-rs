@@ -3,6 +3,7 @@
 mod errors;
 mod file;
 mod io;
+pub mod iter;
 mod meta;
 mod nzb;
 mod parser;
@@ -18,4 +19,4 @@ pub use crate::errors::{
 pub use crate::file::File;
 pub use crate::meta::{Meta, MetaBuilder};
 pub use crate::nzb::{Files, Nzb, Par2};
-pub use crate::segment::{Gaps, GapsIter, Segment, Segments};
+pub use crate::segment::{Gaps, Segment, Segments};

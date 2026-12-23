@@ -1,0 +1,334 @@
+//! Iterator types returned by methods in this crate.
+
+use std::collections::{BTreeMap, btree_map};
+use std::iter::FusedIterator;
+use std::range::RangeInclusive;
+use std::{slice, vec};
+
+use crate::file::File;
+use crate::segment::Segment;
+
+/// Iterator over file names, created by [`Nzb::names`](crate::Nzb::names),
+/// [`Files::names`](crate::Files::names), and [`Par2::names`](crate::Par2::names).
+#[derive(Clone, Debug, Default)]
+#[must_use = "iterators are lazy and do nothing unless consumed"]
+pub struct Names<'a>(slice::Iter<'a, File>);
+
+impl<'a> Names<'a> {
+    pub(crate) fn new(files: &'a [File]) -> Self {
+        Self(files.iter())
+    }
+}
+
+impl<'a> Iterator for Names<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.find_map(File::name)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, Some(self.0.len()))
+    }
+}
+
+impl DoubleEndedIterator for Names<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.by_ref().rev().find_map(File::name)
+    }
+}
+
+impl FusedIterator for Names<'_> {}
+
+/// Iterator over unique posters in sorted order, created by [`Nzb::posters`](crate::Nzb::posters),
+/// [`Files::posters`](crate::Files::posters), and [`Par2::posters`](crate::Par2::posters).
+#[derive(Clone, Debug, Default)]
+#[must_use]
+pub struct Posters<'a>(vec::IntoIter<&'a str>);
+
+impl<'a> Posters<'a> {
+    pub(crate) fn new(files: &'a [File]) -> Self {
+        let mut posters: Vec<&'a str> = Vec::new();
+        for file in files {
+            let poster = file.poster();
+            if posters.last() != Some(&poster) {
+                posters.push(poster);
+            }
+        }
+        posters.sort_unstable();
+        posters.dedup();
+        Self(posters.into_iter())
+    }
+}
+
+impl<'a> Iterator for Posters<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for Posters<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.next_back()
+    }
+}
+
+impl ExactSizeIterator for Posters<'_> {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl FusedIterator for Posters<'_> {}
+
+/// Iterator over unique Usenet groups in sorted order, created by
+/// [`Nzb::groups`](crate::Nzb::groups), [`Files::groups`](crate::Files::groups),
+/// and [`Par2::groups`](crate::Par2::groups).
+#[derive(Clone, Debug, Default)]
+#[must_use]
+pub struct Groups<'a>(vec::IntoIter<&'a str>);
+
+impl<'a> Groups<'a> {
+    pub(crate) fn new(files: &'a [File]) -> Self {
+        let mut groups: Vec<&'a str> = Vec::new();
+        let mut prev: Option<&[String]> = None;
+        for file in files {
+            let file_groups = file.groups();
+            if prev == Some(file_groups) {
+                continue;
+            }
+            prev = Some(file_groups);
+            groups.extend(file_groups.iter().map(String::as_str));
+        }
+        groups.sort_unstable();
+        groups.dedup();
+        Self(groups.into_iter())
+    }
+}
+
+impl<'a> Iterator for Groups<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for Groups<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.next_back()
+    }
+}
+
+impl ExactSizeIterator for Groups<'_> {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl FusedIterator for Groups<'_> {}
+
+/// Iterator over non-standard `(key, values)` metadata entries in sorted key order,
+/// created by [`Meta::extras`](crate::Meta::extras).
+#[derive(Clone, Debug, Default)]
+#[must_use = "iterators are lazy and do nothing unless consumed"]
+pub struct Extras<'a>(btree_map::Iter<'a, String, Vec<String>>);
+
+impl<'a> Extras<'a> {
+    pub(crate) fn new(extras: &'a BTreeMap<String, Vec<String>>) -> Self {
+        Self(extras.iter())
+    }
+}
+
+impl<'a> Iterator for Extras<'a> {
+    type Item = (&'a str, &'a [String]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(|(k, v)| (k.as_str(), v.as_slice()))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for Extras<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.0.next_back().map(|(k, v)| (k.as_str(), v.as_slice()))
+    }
+}
+
+impl ExactSizeIterator for Extras<'_> {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl FusedIterator for Extras<'_> {}
+
+/// Iterator over contiguous missing segment number ranges in ascending order,
+/// created by [`Gaps::iter`](crate::Gaps::iter).
+#[derive(Clone, Debug)]
+#[must_use = "iterators are lazy and do nothing unless consumed"]
+pub struct Gaps<'a> {
+    segments: slice::Iter<'a, Segment>,
+    expected: u32,
+}
+
+impl<'a> Gaps<'a> {
+    pub(crate) fn new(segments: &'a [Segment]) -> Self {
+        Self {
+            segments: segments.iter(),
+            expected: 1,
+        }
+    }
+}
+
+impl Default for Gaps<'_> {
+    fn default() -> Self {
+        Self {
+            segments: [].iter(),
+            expected: 1,
+        }
+    }
+}
+
+impl Iterator for Gaps<'_> {
+    type Item = RangeInclusive<u32>;
+
+    fn next(&mut self) -> Option<RangeInclusive<u32>> {
+        for seg in self.segments.by_ref() {
+            let num = seg.number();
+            let gap = (self.expected < num).then_some(RangeInclusive {
+                start: self.expected,
+                last: num - 1,
+            });
+            self.expected = self.expected.max(num.saturating_add(1));
+            if gap.is_some() {
+                return gap;
+            }
+        }
+        None
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, Some(self.segments.len()))
+    }
+}
+
+impl FusedIterator for Gaps<'_> {}
+
+#[cfg(test)]
+mod tests {
+    use jiff::Timestamp;
+
+    use super::*;
+    use crate::{Meta, Nzb};
+
+    fn make_file(poster: &str, subject: &str, groups: &[&str]) -> File {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let seg = Segment::new(1, 100, "id@example").unwrap();
+        File::new(poster, ts, subject, groups.iter().copied(), [seg]).unwrap()
+    }
+
+    #[test]
+    fn test_default_iterators_are_empty() {
+        assert_eq!(Names::default().next(), None);
+        assert_eq!(Posters::default().len(), 0);
+        assert_eq!(Posters::default().next(), None);
+        assert_eq!(Groups::default().len(), 0);
+        assert_eq!(Groups::default().next(), None);
+        assert_eq!(Extras::default().len(), 0);
+        assert_eq!(Extras::default().next(), None);
+        assert_eq!(Gaps::default().next(), None);
+    }
+
+    #[test]
+    fn test_names_double_ended_clone_and_fused() {
+        let nzb = Nzb::new(
+            Meta::new(),
+            [
+                make_file("p", "[1/4] - \"a.mkv\"", &["g"]),
+                make_file("p", "[2/4] - no filename here", &["g"]),
+                make_file("p", "[3/4] - \"b.mkv\"", &["g"]),
+                make_file("p", "[4/4] - \"c.mkv\"", &["g"]),
+            ],
+        )
+        .unwrap();
+
+        let mut names = nzb.names();
+        let cloned = names.clone();
+        assert_eq!(names.next(), Some("a.mkv"));
+        assert_eq!(names.next_back(), Some("c.mkv"));
+        assert_eq!(names.next_back(), Some("b.mkv"));
+        assert_eq!(names.next(), None);
+        assert_eq!(names.next(), None);
+        assert_eq!(cloned.collect::<Vec<_>>(), vec!["a.mkv", "b.mkv", "c.mkv"]);
+    }
+
+    #[test]
+    fn test_posters_and_groups_dedup_alternating_and_clone() {
+        let nzb = Nzb::new(
+            Meta::new(),
+            [
+                make_file("z-poster", "[1/5] - \"a.mkv\"", &["g.b", "g.a"]),
+                make_file("a-poster", "[2/5] - \"b.mkv\"", &["g.c", "g.a"]),
+                make_file("z-poster", "[3/5] - \"c.mkv\"", &["g.b", "g.a"]),
+                make_file("z-poster", "[4/5] - \"d.mkv\"", &["g.b", "g.a"]),
+                make_file("m-poster", "[5/5] - \"e.mkv\"", &["g.a"]),
+            ],
+        )
+        .unwrap();
+
+        let mut posters = nzb.posters();
+        let posters_clone = posters.clone();
+        assert_eq!(posters.len(), 3);
+        assert_eq!(posters.next(), Some("a-poster"));
+        assert_eq!(posters.len(), 2);
+        assert_eq!(posters.next_back(), Some("z-poster"));
+        assert_eq!(posters.next(), Some("m-poster"));
+        assert_eq!(posters.len(), 0);
+        assert_eq!(posters.next(), None);
+        assert_eq!(posters.next(), None);
+        assert_eq!(
+            posters_clone.collect::<Vec<_>>(),
+            vec!["a-poster", "m-poster", "z-poster"]
+        );
+
+        let mut groups = nzb.groups();
+        let groups_clone = groups.clone();
+        assert_eq!(groups.len(), 3);
+        assert_eq!(groups.next_back(), Some("g.c"));
+        assert_eq!(groups.next(), Some("g.a"));
+        assert_eq!(groups.next(), Some("g.b"));
+        assert_eq!(groups.len(), 0);
+        assert_eq!(groups.next(), None);
+        assert_eq!(groups_clone.collect::<Vec<_>>(), vec!["g.a", "g.b", "g.c"]);
+    }
+
+    #[test]
+    fn test_extras_double_ended_exact_size_and_clone() {
+        let meta = Meta::builder().extra("b", "2").extra("a", "1").extra("c", "3").build();
+
+        let mut extras = meta.extras();
+        let cloned = extras.clone();
+        assert_eq!(extras.len(), 3);
+        assert_eq!(extras.next(), Some(("a", &["1".to_string()][..])));
+        assert_eq!(extras.next_back(), Some(("c", &["3".to_string()][..])));
+        assert_eq!(extras.len(), 1);
+        assert_eq!(extras.next(), Some(("b", &["2".to_string()][..])));
+        assert_eq!(extras.next(), None);
+        assert_eq!(extras.next(), None);
+        assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+    }
+}
