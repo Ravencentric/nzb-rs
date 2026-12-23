@@ -85,7 +85,7 @@ impl<'de> serde::Deserialize<'de> for Meta {
 ///
 /// Whitespace-only keys and values are ignored. Standard metadata keys
 /// (`title`, `category`, `password`, `tag`) must use their dedicated setter
-/// methods and are ignored by [`MetaBuilder::extra`].
+/// methods and are ignored by [`MetaBuilder::extra`] and [`MetaBuilder::extras`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MetaBuilder {
     title: Option<String>,
@@ -171,6 +171,18 @@ impl MetaBuilder {
         }
 
         self.extras.entry(key.to_lowercase()).or_default().push(value);
+        self
+    }
+
+    /// Appends multiple extra metadata `(key, value)` entries.
+    ///
+    /// Whitespace-only keys/values and standard metadata keys (`title`, `category`,
+    /// `password`, `tag`, case-insensitive) are ignored.
+    #[must_use]
+    pub fn extras(mut self, entries: impl IntoIterator<Item = (impl AsRef<str>, impl Into<String>)>) -> Self {
+        for (key, value) in entries {
+            self = self.extra(key, value);
+        }
         self
     }
 
@@ -560,10 +572,13 @@ mod tests {
             .tag("HD")
             .tags(["", "x265"])
             .extra("X-Source", "Indexer")
-            .extra("x-source", "Backup")
-            .extra("   ", "ignored")
-            .extra("x-blank", "   ")
-            .extra("TITLE", "Fake")
+            .extras([
+                ("x-source", "Backup"),
+                ("imdb", "tt1234567"),
+                ("   ", "ignored"),
+                ("x-blank", "   "),
+                ("TITLE", "Fake"),
+            ])
             .extra("CATEGORY", "TV")
             .extra("TAG", "HEVC")
             .extra("PASSWORD", "pw3")
@@ -575,8 +590,9 @@ mod tests {
         assert_eq!(meta.tags(), ["HD", "x265"]);
         assert_eq!(meta.extra("x-source"), ["Indexer", "Backup"]);
         assert_eq!(meta.extra(String::from("X-SOURCE")), ["Indexer", "Backup"]);
+        assert_eq!(meta.extra("imdb"), ["tt1234567"]);
         assert!(meta.extra("title").is_empty());
-        assert_eq!(meta.extras().len(), 1);
+        assert_eq!(meta.extras().len(), 2);
     }
 
     #[cfg(feature = "serde")]
