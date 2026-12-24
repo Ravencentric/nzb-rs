@@ -10,7 +10,7 @@ use crate::subject;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FileCache {
     size: u64,
-    name: Option<(usize, usize)>,
+    path: Option<(usize, usize)>,
     filenum: Option<(u32, u32)>,
 }
 
@@ -131,7 +131,7 @@ impl File {
             size: segments
                 .iter()
                 .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size()))),
-            name: subject::file_name_span(&subject),
+            path: subject::file_path_span(&subject),
             filenum: subject::file_number(&subject),
         };
 
@@ -185,7 +185,9 @@ impl File {
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
     pub fn name(&self) -> Option<&str> {
-        self.cache.name.map(|(start, end)| &self.subject[start..end])
+        self.cache
+            .path
+            .map(|(start, end)| subject::file_name(&self.subject[start..end]))
     }
 
     /// Base name of the file without its extension extracted from the [`File::name`].
@@ -266,6 +268,42 @@ mod tests {
         assert_eq!(file.name(), None);
         assert_eq!(file.groups(), ["alt.binaries.a", "alt.binaries.b"]);
         assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn test_file_name_and_obfuscation_with_directory_prefixes() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+
+        let nested_obf = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        assert_eq!(nested_obf.name(), Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"));
+        assert_eq!(nested_obf.stem(), Some("599c1c9e2bdfb5114044bf25152b7eaa"));
+        assert_eq!(nested_obf.extension(), Some("mkv"));
+        assert!(nested_obf.is_obfuscated());
+
+        let win = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "C:\Users\bob\Great Distro (2020).iso" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        assert_eq!(win.name(), Some("Great Distro (2020).iso"));
+        assert_eq!(win.stem(), Some("Great Distro (2020)"));
+        assert_eq!(win.extension(), Some("iso"));
+        assert!(!win.is_obfuscated());
+
+        let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(dir_only.name(), None);
+        assert!(!dir_only.has_extension("mkv"));
+        assert!(dir_only.is_obfuscated());
     }
 
     #[test]
