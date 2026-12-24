@@ -1,4 +1,3 @@
-use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -82,12 +81,6 @@ impl fmt::Display for FilePath<'_> {
 
 impl AsRef<str> for FilePath<'_> {
     fn as_ref(&self) -> &str {
-        self.0
-    }
-}
-
-impl Borrow<str> for FilePath<'_> {
-    fn borrow(&self) -> &str {
         self.0
     }
 }
@@ -465,7 +458,7 @@ mod tests {
         let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(dir_only.path(), None);
 
-        // Additional trait conversions, equality, and Borrow<str> lookup.
+        // Additional trait conversions, equality, and extension check.
         let owned = String::from("movie.mkv");
         assert_eq!(flat.path().unwrap(), owned);
         assert_eq!(owned, flat.path().unwrap());
@@ -474,9 +467,6 @@ mod tests {
         assert!(flat.path().unwrap().has_extension("MKV"));
         assert!(flat.path().unwrap().has_extension(".mkv"));
         assert!(!flat.path().unwrap().has_extension("mp4"));
-
-        let set = std::collections::HashSet::from([flat.path().unwrap()]);
-        assert!(set.contains("movie.mkv"));
     }
 
     #[rstest::rstest]
