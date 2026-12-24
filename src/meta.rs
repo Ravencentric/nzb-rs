@@ -88,7 +88,7 @@ impl<'de> serde::Deserialize<'de> for Meta {
 /// Whitespace-only keys and values are ignored. Standard metadata keys
 /// (`title`, `category`, `password`, `tag`) must use their dedicated setter
 /// methods and are ignored by [`MetaBuilder::extra`] and [`MetaBuilder::extras`].
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MetaBuilder {
     title: Option<String>,
     passwords: Vec<String>,
@@ -211,7 +211,13 @@ impl Meta {
     /// Creates a new [`MetaBuilder`] instance.
     #[must_use]
     pub fn builder() -> MetaBuilder {
-        MetaBuilder::default()
+        MetaBuilder {
+            title: None,
+            passwords: Vec::new(),
+            tags: Vec::new(),
+            category: None,
+            extras: BTreeMap::new(),
+        }
     }
 
     /// Parse `<meta>` fields from an NZB document.
