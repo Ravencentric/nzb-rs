@@ -10,8 +10,83 @@ use crate::subject;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FileCache {
     size: u64,
-    name: Option<(usize, usize)>,
+    path: Option<(usize, usize)>,
     filenum: Option<(u32, u32)>,
+}
+
+/// Borrowed view over the file path extracted from a [`File`]'s subject.
+///
+/// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
+/// are treated as path separators identically on all platforms.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FilePath<'a>(&'a str);
+
+impl<'a> FilePath<'a> {
+    /// Full extracted path, including any directory prefix.
+    #[must_use]
+    pub fn as_str(&self) -> &'a str {
+        self.0
+    }
+
+    /// Directory prefix before the final path separator, if any.
+    #[must_use]
+    pub fn parent(&self) -> Option<&'a str> {
+        subject::file_parent(self.0)
+    }
+
+    /// Final file name component (with its extension), without any directory prefix.
+    #[must_use]
+    pub fn name(&self) -> &'a str {
+        subject::file_name(self.0)
+    }
+
+    /// Final file name component without its extension.
+    #[must_use]
+    pub fn stem(&self) -> &'a str {
+        subject::file_stem(self.name())
+    }
+
+    /// Extension of the final file name component (without the leading dot), if any.
+    #[must_use]
+    pub fn extension(&self) -> Option<&'a str> {
+        subject::file_extension(self.name())
+    }
+}
+
+impl fmt::Display for FilePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl AsRef<str> for FilePath<'_> {
+    fn as_ref(&self) -> &str {
+        self.0
+    }
+}
+
+impl PartialEq<str> for FilePath<'_> {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for FilePath<'_> {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<FilePath<'_>> for str {
+    fn eq(&self, other: &FilePath<'_>) -> bool {
+        self == other.0
+    }
+}
+
+impl PartialEq<FilePath<'_>> for &str {
+    fn eq(&self, other: &FilePath<'_>) -> bool {
+        *self == other.0
+    }
 }
 
 /// Represents a single file, consisting of segments that make up a file.
@@ -131,7 +206,7 @@ impl File {
             size: segments
                 .iter()
                 .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size()))),
-            name: subject::file_name_span(&subject),
+            path: subject::file_path_span(&subject),
             filenum: subject::file_number(&subject),
         };
 
@@ -181,25 +256,10 @@ impl File {
         self.cache.size
     }
 
-    /// Complete name of the file with its extension extracted from the subject.
-    /// May return [`None`] if it fails to extract the name.
+    /// File path extracted from the subject, if a valid filename could be identified.
     #[must_use]
-    pub fn name(&self) -> Option<&str> {
-        self.cache.name.map(|(start, end)| &self.subject[start..end])
-    }
-
-    /// Base name of the file without its extension extracted from the [`File::name`].
-    /// May return [`None`] if it fails to extract the stem.
-    #[must_use]
-    pub fn stem(&self) -> Option<&str> {
-        self.name().map(subject::file_stem)
-    }
-
-    /// Extension of the file extracted from the [`File::name`].
-    /// May return [`None`] if it fails to extract the extension.
-    #[must_use]
-    pub fn extension(&self) -> Option<&str> {
-        self.name().and_then(subject::file_extension)
+    pub fn path(&self) -> Option<FilePath<'_>> {
+        self.cache.path.map(|(start, end)| FilePath(&self.subject[start..end]))
     }
 
     /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
@@ -208,26 +268,26 @@ impl File {
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.name()
-            .is_some_and(|name| subject::has_extension(name, ext.as_ref()))
+        self.path()
+            .is_some_and(|path| subject::has_extension(path.name(), ext.as_ref()))
     }
 
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
     #[must_use]
     pub fn is_par2(&self) -> bool {
-        self.name().is_some_and(subject::is_par2)
+        self.path().is_some_and(|path| subject::is_par2(path.name()))
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.name().is_some_and(subject::is_rar)
+        self.path().is_some_and(|path| subject::is_rar(path.name()))
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        self.stem().is_none_or(subject::is_obfuscated)
+        self.path().is_none_or(|path| subject::is_obfuscated(path.stem()))
     }
 }
 
@@ -263,9 +323,90 @@ mod tests {
 
         assert_eq!(file.poster(), "");
         assert_eq!(file.subject(), "");
-        assert_eq!(file.name(), None);
+        assert_eq!(file.path(), None);
         assert_eq!(file.groups(), ["alt.binaries.a", "alt.binaries.b"]);
         assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn test_file_path_components_and_obfuscation_with_directories() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+
+        let flat = File::new("p", ts, r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let path = flat.path().unwrap();
+        assert_eq!(path, "movie.mkv");
+        assert_eq!("movie.mkv", path);
+        assert_eq!(path.as_str(), "movie.mkv");
+        assert_eq!(path.as_ref(), "movie.mkv");
+        assert_eq!(path.to_string(), "movie.mkv");
+        assert_eq!(path.parent(), None);
+        assert_eq!(path.name(), "movie.mkv");
+        assert_eq!(path.stem(), "movie");
+        assert_eq!(path.extension(), Some("mkv"));
+
+        // Readable folder wrapping an obfuscated hash filename must still be detected as obfuscated.
+        let nested_obf = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        let path = nested_obf.path().unwrap();
+        assert_eq!(
+            path.as_str(),
+            "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv"
+        );
+        assert_eq!(path.parent(), Some("A Directory Should Not Count 2020"));
+        assert_eq!(path.name(), "599c1c9e2bdfb5114044bf25152b7eaa.mkv");
+        assert_eq!(path.stem(), "599c1c9e2bdfb5114044bf25152b7eaa");
+        assert_eq!(path.extension(), Some("mkv"));
+        assert!(nested_obf.is_obfuscated());
+
+        // Windows backslash paths work identically on every platform.
+        let win = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "C:\Users\bob\Great Distro (2020).iso" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        let path = win.path().unwrap();
+        assert_eq!(path.parent(), Some(r"C:\Users\bob"));
+        assert_eq!(path.name(), "Great Distro (2020).iso");
+        assert_eq!(path.stem(), "Great Distro (2020)");
+        assert_eq!(path.extension(), Some("iso"));
+        assert!(!win.is_obfuscated());
+
+        // Leading root separator and trailing slashes.
+        let rooted = File::new("p", ts, r#"[1/1] - "/movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(rooted.path().unwrap().parent(), Some("/"));
+        assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
+
+        let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
+
+        let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(dir_only.path(), None);
+        assert!(!dir_only.has_extension("mkv"));
+        assert!(dir_only.is_obfuscated());
+
+        // Slashes inside `[...]` / `(...)` counters are not treated as directory separators.
+        let nested_counter = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "Season 1/[04/25] - Song (1/2).flac" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        let path = nested_counter.path().unwrap();
+        assert_eq!(path.parent(), Some("Season 1"));
+        assert_eq!(path.name(), "[04/25] - Song (1/2).flac");
+        assert_eq!(path.stem(), "[04/25] - Song (1/2)");
+        assert_eq!(path.extension(), Some("flac"));
     }
 
     #[test]
@@ -291,7 +432,7 @@ mod tests {
         assert!(!json.contains("\"cache\""));
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
-        assert_eq!(roundtripped.name(), Some("movie.mkv"));
+        assert_eq!(roundtripped.path().unwrap().name(), "movie.mkv");
         assert_eq!(roundtripped.size(), 100);
 
         let empty_groups = r#"{

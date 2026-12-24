@@ -91,18 +91,63 @@ fn has_two_bracketed_words(s: &str) -> bool {
         == 2
 }
 
-/// Attempts to extract the byte range `(start, end)` of the filename within `subject`.
-pub(crate) fn file_name_span(subject: &str) -> Option<(usize, usize)> {
-    let name = file_name(subject)?;
-    let start = name.as_ptr().addr() - subject.as_ptr().addr();
-    let end = start + name.len();
-    debug_assert_eq!(&subject[start..end], name);
+/// Attempts to extract the byte range `(start, end)` of the file path within `subject`.
+pub(crate) fn file_path_span(subject: &str) -> Option<(usize, usize)> {
+    let path = file_path(subject)?;
+    let start = path.as_ptr().addr() - subject.as_ptr().addr();
+    let end = start + path.len();
+    debug_assert_eq!(&subject[start..end], path);
     Some((start, end))
 }
 
-/// Attempts to extract a filename (including extension) from the subject.
+/// Finds the byte index of the last `/` or `\` outside `[...]` and `(...)` groups
+/// (so counters like `[04/25]` or `(04/25)` are not mistaken for directory separators).
+fn find_path_sep(path: &str) -> Option<usize> {
+    let mut square: usize = 0;
+    let mut paren: usize = 0;
+    let mut last_sep = None;
+    for (i, b) in path.bytes().enumerate() {
+        match b {
+            b'[' => square += 1,
+            b']' => square = square.saturating_sub(1),
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'/' | b'\\' if square == 0 && paren == 0 => last_sep = Some(i),
+            _ => {}
+        }
+    }
+    last_sep
+}
+
+/// Returns the final component of a path (after the last `/` or `\` outside brackets).
+pub(crate) fn file_name(path: &str) -> &str {
+    match find_path_sep(path) {
+        Some(i) => &path[i + 1..],
+        None => path,
+    }
+}
+
+/// Returns `true` if `path` ends in a valid, non-empty file name component.
+fn has_valid_file_name(path: &str) -> bool {
+    let name = file_name(path);
+    !name.is_empty() && !matches!(name, "." | "..")
+}
+
+/// Returns the directory prefix before the final `/` or `\` outside brackets, if any.
+pub(crate) fn file_parent(path: &str) -> Option<&str> {
+    let i = find_path_sep(path)?;
+    let trimmed = path[..i].trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        Some(&path[..1])
+    } else {
+        Some(trimmed)
+    }
+}
+
+/// Attempts to extract a file path (or filename) from the subject.
 ///
-/// Returns `None` if no filename can be identified.
+/// Returns `None` if no valid file path can be identified (including directory-only
+/// strings ending in `/` or `\`, or ending in `.` or `..`).
 ///
 /// This function is based on SABnzbd’s [`subject_name_extractor`],
 /// but is not an exact port and intentionally diverges in some cases.
@@ -111,7 +156,7 @@ pub(crate) fn file_name_span(subject: &str) -> Option<(usize, usize)> {
 /// whereas SABnzbd’s [`subject_name_extractor`] returns the original subject string.
 ///
 /// [`subject_name_extractor`]: https://github.com/sabnzbd/sabnzbd/blob/b5dda7c52d9055a3557e7f5fc6e76fe86c4c4365/sabnzbd/misc.py#L1642-L1655
-pub(crate) fn file_name(subject: &str) -> Option<&str> {
+pub(crate) fn file_path(subject: &str) -> Option<&str> {
     // The extraction logic is intentionally ordered from most specific to most
     // general to avoid false positives.
 
@@ -131,7 +176,7 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
         if start < end {
             let s = subject[start..end].trim_matches(|c: char| c.is_whitespace() || c == '"');
             if !s.is_empty() {
-                return Some(s);
+                return has_valid_file_name(s).then_some(s);
             }
         }
     }
@@ -159,7 +204,7 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
         && is_number(digits)
         && !filename.is_empty()
     {
-        return Some(filename);
+        return has_valid_file_name(filename).then_some(filename);
     }
 
     // ---------------------------------------------------------------------
@@ -179,7 +224,7 @@ pub(crate) fn file_name(subject: &str) -> Option<&str> {
     SABNZBD_SUBJECT_BASIC_FILENAME
         .find(subject)
         .map(|matched| matched.as_str().trim())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && has_valid_file_name(s))
 }
 
 /// Splits a filename into `(stem, extension)` if it has a valid extension.
@@ -618,24 +663,24 @@ mod tests {
     #[case(
         r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#,
         NameParts {
-            filename: Some("foo.mkv/"),
-            stem: Some("foo.mkv/"),
+            filename: None,
+            stem: None,
             extension: None,
         }
     )]
     #[case(
         r#"[1/1] - "foo.mkv/." yEnc (1/1) 100"#,
         NameParts {
-            filename: Some("foo.mkv/."),
-            stem: Some("foo.mkv/."),
+            filename: None,
+            stem: None,
             extension: None,
         }
     )]
     #[case(
         r#"[1/1] - "foo.mkv\" yEnc (1/1) 100"#,
         NameParts {
-            filename: Some(r#"foo.mkv\"#),
-            stem: Some(r#"foo.mkv\"#),
+            filename: None,
+            stem: None,
             extension: None,
         }
     )]
@@ -650,13 +695,21 @@ mod tests {
     #[case(
         r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#,
         NameParts {
-            filename: Some("dir/.hidden"),
-            stem: Some("dir/.hidden"),
+            filename: Some(".hidden"),
+            stem: Some(".hidden"),
             extension: None,
         }
     )]
+    #[case(
+        r#"[1/1] - "Season 1/movie.mkv" yEnc (1/1) 100"#,
+        NameParts {
+            filename: Some("movie.mkv"),
+            stem: Some("movie"),
+            extension: Some("mkv"),
+        }
+    )]
     fn test_name_stem_extension_extraction(#[case] subject: &str, #[case] expected: NameParts) {
-        let filename = file_name(subject);
+        let filename = file_path(subject).map(file_name);
         let stem = filename.map(file_stem);
         let extension = filename.and_then(file_extension);
 

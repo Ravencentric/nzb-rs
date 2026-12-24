@@ -53,7 +53,8 @@ fn main() -> Result<(), NzbParseError> {
     assert_eq!(nzb.meta().extra("imdb"), ["tt1254207"]);
 
     let primary = nzb.files().primary();
-    assert_eq!(primary.name(), Some("Big Buck Bunny - S01E01.mkv"));
+    let path = primary.path().unwrap();
+    assert_eq!(path.name(), "Big Buck Bunny - S01E01.mkv");
     assert!(primary.segments().gaps().is_empty());
     assert!(nzb.par2().is_empty());
     Ok(())
@@ -69,7 +70,7 @@ fn main() -> Result<(), NzbFromFileError> {
     let nzb = Nzb::from_file("release.nzb.gz")?;
     println!(
         "{} ({} bytes)",
-        nzb.files().primary().name().unwrap_or("unknown"),
+        nzb.files().primary().path().map_or("unknown", |p| p.name()),
         nzb.size()
     );
     Ok(())
