@@ -14,6 +14,81 @@ struct FileCache {
     filenum: Option<(u32, u32)>,
 }
 
+/// Borrowed view over the file path extracted from a [`File`]'s subject.
+///
+/// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
+/// are treated as path separators identically on all platforms.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FilePath<'a>(&'a str);
+
+impl<'a> FilePath<'a> {
+    /// Full extracted path, including any directory prefix.
+    #[must_use]
+    pub fn as_str(&self) -> &'a str {
+        self.0
+    }
+
+    /// Directory prefix before the final path separator, if any.
+    #[must_use]
+    pub fn parent(&self) -> Option<&'a str> {
+        subject::file_parent(self.0)
+    }
+
+    /// Final file name component (with its extension), without any directory prefix.
+    #[must_use]
+    pub fn name(&self) -> &'a str {
+        subject::file_name(self.0)
+    }
+
+    /// Final file name component without its extension.
+    #[must_use]
+    pub fn stem(&self) -> &'a str {
+        subject::file_stem(self.name())
+    }
+
+    /// Extension of the final file name component (without the leading dot), if any.
+    #[must_use]
+    pub fn extension(&self) -> Option<&'a str> {
+        subject::file_extension(self.name())
+    }
+}
+
+impl fmt::Display for FilePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl AsRef<str> for FilePath<'_> {
+    fn as_ref(&self) -> &str {
+        self.0
+    }
+}
+
+impl PartialEq<str> for FilePath<'_> {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for FilePath<'_> {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<FilePath<'_>> for str {
+    fn eq(&self, other: &FilePath<'_>) -> bool {
+        self == other.0
+    }
+}
+
+impl PartialEq<FilePath<'_>> for &str {
+    fn eq(&self, other: &FilePath<'_>) -> bool {
+        *self == other.0
+    }
+}
+
 /// Represents a single file, consisting of segments that make up a file.
 #[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -181,6 +256,12 @@ impl File {
         self.cache.size
     }
 
+    /// File path extracted from the subject, if a valid filename could be identified.
+    #[must_use]
+    pub fn path(&self) -> Option<FilePath<'_>> {
+        self.cache.path.map(|(start, end)| FilePath(&self.subject[start..end]))
+    }
+
     /// Complete name of the file with its extension extracted from the subject.
     /// May return [`None`] if it fails to extract the name.
     #[must_use]
@@ -304,6 +385,62 @@ mod tests {
         assert_eq!(dir_only.name(), None);
         assert!(!dir_only.has_extension("mkv"));
         assert!(dir_only.is_obfuscated());
+    }
+
+    #[test]
+    fn test_file_path_view_components_and_traits() {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+
+        let flat = File::new("p", ts, r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let path = flat.path().unwrap();
+        assert_eq!(path, "movie.mkv");
+        assert_eq!("movie.mkv", path);
+        assert_eq!(path.as_str(), "movie.mkv");
+        assert_eq!(path.as_ref(), "movie.mkv");
+        assert_eq!(path.to_string(), "movie.mkv");
+        assert_eq!(path.parent(), None);
+        assert_eq!(path.name(), "movie.mkv");
+        assert_eq!(path.stem(), "movie");
+        assert_eq!(path.extension(), Some("mkv"));
+
+        let nested = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "Season 1/[04/25] - Song (1/2).flac" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        let path = nested.path().unwrap();
+        assert_eq!(path.as_str(), "Season 1/[04/25] - Song (1/2).flac");
+        assert_eq!(path.parent(), Some("Season 1"));
+        assert_eq!(path.name(), "[04/25] - Song (1/2).flac");
+        assert_eq!(path.stem(), "[04/25] - Song (1/2)");
+        assert_eq!(path.extension(), Some("flac"));
+
+        let win = File::new(
+            "p",
+            ts,
+            r#"[1/1] - "C:\Users\bob\Great Distro (2020).iso" yEnc (1/1) 100"#,
+            ["g"],
+            [seg(1)],
+        )
+        .unwrap();
+        let path = win.path().unwrap();
+        assert_eq!(path.parent(), Some(r"C:\Users\bob"));
+        assert_eq!(path.name(), "Great Distro (2020).iso");
+        assert_eq!(path.stem(), "Great Distro (2020)");
+        assert_eq!(path.extension(), Some("iso"));
+
+        let rooted = File::new("p", ts, r#"[1/1] - "/movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(rooted.path().unwrap().parent(), Some("/"));
+        assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
+
+        let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
+
+        let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(dir_only.path(), None);
     }
 
     #[test]
