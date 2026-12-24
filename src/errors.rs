@@ -45,11 +45,14 @@ pub enum NzbError {
     OnlyPar2Files,
 }
 
+/// Represents the required attributes of a `<file>` element in an NZB document.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Represents the attributes that can be present in a 'file' element of an NZB document.
 pub enum FileAttributeKind {
+    /// The `poster` attribute.
     Poster,
+    /// The `date` attribute.
     Date,
+    /// The `subject` attribute.
     Subject,
 }
 
@@ -63,8 +66,8 @@ impl std::fmt::Display for FileAttributeKind {
     }
 }
 
-#[derive(Error, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Represents errors that can occur during the parsing of an NZB document.
+#[derive(Error, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NzbParseError {
     /// Indicates that the NZB document is not valid XML and could not be parsed.
     #[error("The NZB document is not valid XML and could not be parsed: {0}")]
