@@ -61,3 +61,38 @@ fn test_serde_rejects_invalid_nzb() {
     }"#;
     assert!(serde_json::from_str::<Nzb>(only_par2).is_err());
 }
+
+#[test]
+fn test_serde_borrowed_views() {
+    let nzb = Nzb::from_file(get_file("valid_nzb_with_bad_segments.nzb")).unwrap();
+
+    assert_eq!(
+        serde_json::to_string(&nzb.files()).unwrap(),
+        serde_json::to_string(nzb.files().as_slice()).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_string(&nzb.par2()).unwrap(),
+        serde_json::to_string(nzb.par2().as_slice()).unwrap()
+    );
+
+    let primary = nzb.files().primary();
+    assert_eq!(
+        serde_json::to_string(&primary.path().unwrap()).unwrap(),
+        r#""Big Buck Bunny - S01E01.mkv""#
+    );
+    assert_eq!(
+        serde_json::to_string(&primary.segments()).unwrap(),
+        serde_json::to_string(primary.segments().as_slice()).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_string(&primary.segments().gaps()).unwrap(),
+        r#"[{"start":11,"last":13}]"#
+    );
+
+    let complete = Nzb::from_file(get_file("spec_example.nzb")).unwrap();
+    assert_eq!(serde_json::to_string(&complete.par2()).unwrap(), "[]");
+    assert_eq!(
+        serde_json::to_string(&complete.files().primary().segments().gaps()).unwrap(),
+        "[]"
+    );
+}
