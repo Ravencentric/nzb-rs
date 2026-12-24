@@ -415,24 +415,26 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
 /// Extracts the file number from a subject, if present.
 ///
 /// This is used to avoid lexicographic sorting errors when numbers are not
-/// zero-padded (e.g. `[1/10]`, `[2/10]`, `[10/10]`).
+/// zero-padded (e.g. `[1/10]`, `[2/10]`, `[10/10]` or `(1/10)`, `(2/10)`, `(10/10)`).
 ///
-/// Not all subjects include such a number. If no valid `[current/total]` prefix is
-/// found, `None` is returned.
+/// Not all subjects include such a number. If no valid `[current/total]` or
+/// `(current/total)` prefix is found, `None` is returned.
 ///
 /// # Example
-/// Input: "[27/141] - "index.bdmv" yEnc (1/1) 280"
-/// Output: Some((27, 141))
+/// Input: `"[27/141] - \"index.bdmv\" yEnc (1/1) 280"`
+/// Output: `Some((27, 141))`
 pub(crate) fn file_number(subject: &str) -> Option<(u32, u32)> {
-    subject
-        .strip_prefix('[')
-        .and_then(|s| s.split_once(']'))
-        .and_then(|(counter, _)| counter.split_once('/'))
-        .and_then(|(current, total)| {
-            let current = current.parse::<u32>().ok()?;
-            let total = total.parse::<u32>().ok()?;
-            Some((current, total))
-        })
+    let s = subject.trim_start();
+    let (rest, close) = if let Some(rest) = s.strip_prefix('[') {
+        (rest, ']')
+    } else {
+        (s.strip_prefix('(')?, ')')
+    };
+    let (counter, _) = rest.split_once(close)?;
+    let (current, total) = counter.split_once('/')?;
+    let current = current.trim().parse::<u32>().ok()?;
+    let total = total.trim().parse::<u32>().ok()?;
+    Some((current, total))
 }
 
 #[cfg(test)]
@@ -829,15 +831,21 @@ mod tests {
         assert_eq!(is_par2(name), expected);
     }
 
+    #[rstest]
+    #[case::brackets(r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#, Some((10, 141)))]
+    #[case::parens(r#"(2/10) - "movie.part02.rar" yEnc (1/1) 1000"#, Some((2, 10)))]
+    #[case::leading_ws(r#"  [02/10] - "movie.mkv" yEnc (1/1) 1000"#, Some((2, 10)))]
+    #[case::inner_ws(r#"( 2 / 10 ) - "movie.mkv""#, Some((2, 10)))]
+    #[case::mismatched(r#"[2/10) - "movie.mkv""#, None)]
+    #[case::non_numeric(r#"[a/b] - "movie.mkv""#, None)]
+    #[case::no_prefix(r#""00010.clpi" yEnc (1/1) 1000"#, None)]
+    #[case::trailing_counter("Here's your file!  abc-mr2a.r01 (1/2)", None)]
+    fn test_file_number(#[case] subject: &str, #[case] expected: Option<(u32, u32)>) {
+        assert_eq!(file_number(subject), expected);
+    }
+
     #[test]
     fn test_sort_key_from_subject() {
-        assert_eq!(
-            file_number(r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#),
-            Some((10, 141))
-        );
-        assert_eq!(file_number(r#""00010.clpi" yEnc (1/1) 1000"#), None);
-        assert_eq!(file_number("Here's your file!  abc-mr2a.r01 (1/2)"), None);
-
         let control = vec![
             r#"[1/141] - "00001.clpi" yEnc (1/1) 24248"#,
             r#"[2/141] - "00002.clpi" yEnc (1/1) 860"#,
