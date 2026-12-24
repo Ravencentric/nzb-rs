@@ -1,12 +1,12 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::iter::FusedIterator;
 use std::ops::Index;
 use std::range::RangeInclusive;
 use std::slice::{self, SliceIndex};
 
 use crate::errors::SegmentError;
+use crate::iter;
 
 /// Represents a single segment of a file in an NZB.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -85,49 +85,14 @@ impl Segment {
     }
 }
 
-/// Iterator over contiguous missing segment number ranges in ascending order.
-#[derive(Clone, Debug)]
-pub struct GapsIter<'a> {
-    segments: slice::Iter<'a, Segment>,
-    expected: u32,
-}
-
-impl Iterator for GapsIter<'_> {
-    type Item = RangeInclusive<u32>;
-
-    fn next(&mut self) -> Option<RangeInclusive<u32>> {
-        for seg in self.segments.by_ref() {
-            let num = seg.number();
-            let gap = (self.expected < num).then_some(RangeInclusive {
-                start: self.expected,
-                last: num - 1,
-            });
-            self.expected = self.expected.max(num.saturating_add(1));
-            if gap.is_some() {
-                return gap;
-            }
-        }
-        None
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, Some(self.segments.len()))
-    }
-}
-
-impl FusedIterator for GapsIter<'_> {}
-
 /// Borrowed view over the missing segment numbers of a [`File`](crate::File).
 #[derive(Copy, Clone)]
 pub struct Gaps<'a>(&'a [Segment]);
 
 impl<'a> Gaps<'a> {
     /// Returns an iterator over contiguous missing segment ranges in ascending order.
-    pub fn iter(&self) -> GapsIter<'a> {
-        GapsIter {
-            segments: self.0.iter(),
-            expected: 1,
-        }
+    pub fn iter(&self) -> iter::GapsIter<'a> {
+        iter::GapsIter::new(self.0)
     }
 
     /// Returns [`true`] if no segment numbers in `1..=last().number()` are missing.
@@ -210,7 +175,7 @@ impl Hash for Gaps<'_> {
 
 impl<'a> IntoIterator for Gaps<'a> {
     type Item = RangeInclusive<u32>;
-    type IntoIter = GapsIter<'a>;
+    type IntoIter = iter::GapsIter<'a>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
@@ -219,7 +184,7 @@ impl<'a> IntoIterator for Gaps<'a> {
 
 impl<'a> IntoIterator for &Gaps<'a> {
     type Item = RangeInclusive<u32>;
-    type IntoIter = GapsIter<'a>;
+    type IntoIter = iter::GapsIter<'a>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()

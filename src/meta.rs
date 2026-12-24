@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use crate::iter;
+
 /// NZB `<meta type="...">` values defined by the
 /// [`Metadata Defined Types` in the NZB specification][0].
 ///
@@ -327,8 +329,8 @@ impl Meta {
     }
 
     /// Iterator over non-standard `(key, values)` metadata entries associated with the NZB.
-    pub fn extras(&self) -> impl ExactSizeIterator<Item = (&str, &[String])> + DoubleEndedIterator {
-        self.extras.iter().map(|(k, v)| (k.as_str(), v.as_slice()))
+    pub fn extras(&self) -> iter::ExtrasIter<'_> {
+        iter::ExtrasIter::new(&self.extras)
     }
 
     /// Returns [`true`] if no metadata fields are populated.
