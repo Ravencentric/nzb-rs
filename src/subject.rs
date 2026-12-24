@@ -134,13 +134,23 @@ fn has_valid_file_name(path: &str) -> bool {
 }
 
 /// Returns the directory prefix before the final `/` or `\` outside brackets, if any.
+///
+/// ```text
+/// "a/b/movie.mkv"  -> Some("a/b")
+/// "a/b//movie.mkv" -> Some("a/b")
+/// "/movie.mkv"     -> Some("/")
+/// "movie.mkv"      -> None
+/// ```
 pub(crate) fn file_parent(path: &str) -> Option<&str> {
-    let i = find_path_sep(path)?;
-    let trimmed = path[..i].trim_end_matches(['/', '\\']);
-    if trimmed.is_empty() {
-        Some(&path[..1])
+    let sep = find_path_sep(path)?;
+    let dir = path[..sep].trim_end_matches(['/', '\\']);
+    if dir.is_empty() {
+        // Only leading separators preceded the filename (e.g. `"/movie.mkv"` or `"///movie.mkv"`),
+        // so return the root separator itself (`"/"` or `r"\"`) instead of an empty string.
+        let root_sep = &path[..1];
+        Some(root_sep)
     } else {
-        Some(trimmed)
+        Some(dir)
     }
 }
 
