@@ -24,7 +24,7 @@ impl<'a> Iterator for NamesIter<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.0.find_map(File::name)
+        self.0.find_map(|file| file.path().map(|path| path.name()))
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -34,7 +34,10 @@ impl<'a> Iterator for NamesIter<'a> {
 
 impl DoubleEndedIterator for NamesIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
-        self.0.by_ref().rev().find_map(File::name)
+        self.0
+            .by_ref()
+            .rev()
+            .find_map(|file| file.path().map(|path| path.name()))
     }
 }
 
