@@ -283,8 +283,7 @@ pub(crate) fn file_stem(name: &str) -> &str {
 
 /// Returns `true` if `name` has the specified extension, `false` otherwise.
 ///
-/// Ensures consistent extension comparison by normalizing the extension
-/// (removing any leading dot) and handling case-folding.
+/// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
 pub(crate) fn has_extension(name: &str, ext: &str) -> bool {
     let ext = ext.trim();
     let ext = ext.strip_prefix('.').unwrap_or(ext);

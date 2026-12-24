@@ -302,8 +302,7 @@ impl File {
 
     /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
     ///
-    /// This method ensures consistent extension comparison
-    /// by normalizing the extension (removing any leading dot) and handling case-folding.
+    /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         self.path().is_some_and(|path| path.has_extension(ext))
