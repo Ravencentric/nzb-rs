@@ -91,8 +91,8 @@ pub struct Gaps<'a>(&'a [Segment]);
 
 impl<'a> Gaps<'a> {
     /// Returns an iterator over contiguous missing segment ranges in ascending order.
-    pub fn iter(&self) -> iter::Gaps<'a> {
-        iter::Gaps::new(self.0)
+    pub fn iter(&self) -> iter::GapsIter<'a> {
+        iter::GapsIter::new(self.0)
     }
 
     /// Returns [`true`] if no segment numbers in `1..=last().number()` are missing.
@@ -175,7 +175,7 @@ impl Hash for Gaps<'_> {
 
 impl<'a> IntoIterator for Gaps<'a> {
     type Item = RangeInclusive<u32>;
-    type IntoIter = iter::Gaps<'a>;
+    type IntoIter = iter::GapsIter<'a>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
@@ -184,7 +184,7 @@ impl<'a> IntoIterator for Gaps<'a> {
 
 impl<'a> IntoIterator for &Gaps<'a> {
     type Item = RangeInclusive<u32>;
-    type IntoIter = iter::Gaps<'a>;
+    type IntoIter = iter::GapsIter<'a>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()

@@ -329,8 +329,8 @@ impl Meta {
     }
 
     /// Iterator over non-standard `(key, values)` metadata entries associated with the NZB.
-    pub fn extras(&self) -> iter::Extras<'_> {
-        iter::Extras::new(&self.extras)
+    pub fn extras(&self) -> iter::ExtrasIter<'_> {
+        iter::ExtrasIter::new(&self.extras)
     }
 
     /// Returns [`true`] if no metadata fields are populated.

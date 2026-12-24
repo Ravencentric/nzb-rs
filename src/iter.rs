@@ -12,15 +12,15 @@ use crate::segment::Segment;
 /// [`Files::names`](crate::Files::names), and [`Par2::names`](crate::Par2::names).
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Names<'a>(slice::Iter<'a, File>);
+pub struct NamesIter<'a>(slice::Iter<'a, File>);
 
-impl<'a> Names<'a> {
+impl<'a> NamesIter<'a> {
     pub(crate) fn new(files: &'a [File]) -> Self {
         Self(files.iter())
     }
 }
 
-impl<'a> Iterator for Names<'a> {
+impl<'a> Iterator for NamesIter<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -32,21 +32,21 @@ impl<'a> Iterator for Names<'a> {
     }
 }
 
-impl DoubleEndedIterator for Names<'_> {
+impl DoubleEndedIterator for NamesIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.by_ref().rev().find_map(File::name)
     }
 }
 
-impl FusedIterator for Names<'_> {}
+impl FusedIterator for NamesIter<'_> {}
 
 /// Iterator over unique posters in sorted order, created by [`Nzb::posters`](crate::Nzb::posters),
 /// [`Files::posters`](crate::Files::posters), and [`Par2::posters`](crate::Par2::posters).
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Posters<'a>(vec::IntoIter<&'a str>);
+pub struct PostersIter<'a>(vec::IntoIter<&'a str>);
 
-impl<'a> Posters<'a> {
+impl<'a> PostersIter<'a> {
     pub(crate) fn new(files: &'a [File]) -> Self {
         let mut posters: Vec<&'a str> = Vec::new();
         for file in files {
@@ -61,7 +61,7 @@ impl<'a> Posters<'a> {
     }
 }
 
-impl<'a> Iterator for Posters<'a> {
+impl<'a> Iterator for PostersIter<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -73,28 +73,28 @@ impl<'a> Iterator for Posters<'a> {
     }
 }
 
-impl DoubleEndedIterator for Posters<'_> {
+impl DoubleEndedIterator for PostersIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back()
     }
 }
 
-impl ExactSizeIterator for Posters<'_> {
+impl ExactSizeIterator for PostersIter<'_> {
     fn len(&self) -> usize {
         self.0.len()
     }
 }
 
-impl FusedIterator for Posters<'_> {}
+impl FusedIterator for PostersIter<'_> {}
 
 /// Iterator over unique Usenet groups in sorted order, created by
 /// [`Nzb::groups`](crate::Nzb::groups), [`Files::groups`](crate::Files::groups),
 /// and [`Par2::groups`](crate::Par2::groups).
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Groups<'a>(vec::IntoIter<&'a str>);
+pub struct GroupsIter<'a>(vec::IntoIter<&'a str>);
 
-impl<'a> Groups<'a> {
+impl<'a> GroupsIter<'a> {
     pub(crate) fn new(files: &'a [File]) -> Self {
         let mut groups: Vec<&'a str> = Vec::new();
         let mut prev: Option<&[String]> = None;
@@ -112,7 +112,7 @@ impl<'a> Groups<'a> {
     }
 }
 
-impl<'a> Iterator for Groups<'a> {
+impl<'a> Iterator for GroupsIter<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -124,33 +124,33 @@ impl<'a> Iterator for Groups<'a> {
     }
 }
 
-impl DoubleEndedIterator for Groups<'_> {
+impl DoubleEndedIterator for GroupsIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back()
     }
 }
 
-impl ExactSizeIterator for Groups<'_> {
+impl ExactSizeIterator for GroupsIter<'_> {
     fn len(&self) -> usize {
         self.0.len()
     }
 }
 
-impl FusedIterator for Groups<'_> {}
+impl FusedIterator for GroupsIter<'_> {}
 
 /// Iterator over non-standard `(key, values)` metadata entries in sorted key order,
 /// created by [`Meta::extras`](crate::Meta::extras).
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Extras<'a>(btree_map::Iter<'a, String, Vec<String>>);
+pub struct ExtrasIter<'a>(btree_map::Iter<'a, String, Vec<String>>);
 
-impl<'a> Extras<'a> {
+impl<'a> ExtrasIter<'a> {
     pub(crate) fn new(extras: &'a BTreeMap<String, Vec<String>>) -> Self {
         Self(extras.iter())
     }
 }
 
-impl<'a> Iterator for Extras<'a> {
+impl<'a> Iterator for ExtrasIter<'a> {
     type Item = (&'a str, &'a [String]);
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -162,30 +162,30 @@ impl<'a> Iterator for Extras<'a> {
     }
 }
 
-impl DoubleEndedIterator for Extras<'_> {
+impl DoubleEndedIterator for ExtrasIter<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
 }
 
-impl ExactSizeIterator for Extras<'_> {
+impl ExactSizeIterator for ExtrasIter<'_> {
     fn len(&self) -> usize {
         self.0.len()
     }
 }
 
-impl FusedIterator for Extras<'_> {}
+impl FusedIterator for ExtrasIter<'_> {}
 
 /// Iterator over contiguous missing segment number ranges in ascending order,
 /// created by [`Gaps::iter`](crate::Gaps::iter).
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Gaps<'a> {
+pub struct GapsIter<'a> {
     segments: slice::Iter<'a, Segment>,
     expected: u32,
 }
 
-impl<'a> Gaps<'a> {
+impl<'a> GapsIter<'a> {
     pub(crate) fn new(segments: &'a [Segment]) -> Self {
         Self {
             segments: segments.iter(),
@@ -194,7 +194,7 @@ impl<'a> Gaps<'a> {
     }
 }
 
-impl Iterator for Gaps<'_> {
+impl Iterator for GapsIter<'_> {
     type Item = RangeInclusive<u32>;
 
     fn next(&mut self) -> Option<RangeInclusive<u32>> {
@@ -217,7 +217,7 @@ impl Iterator for Gaps<'_> {
     }
 }
 
-impl FusedIterator for Gaps<'_> {}
+impl FusedIterator for GapsIter<'_> {}
 
 #[cfg(test)]
 mod tests {

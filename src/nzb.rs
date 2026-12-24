@@ -222,18 +222,18 @@ impl Nzb {
     }
 
     /// Iterator over file names across all entries in the NZB.
-    pub fn names(&self) -> iter::Names<'_> {
-        iter::Names::new(&self.files)
+    pub fn names(&self) -> iter::NamesIter<'_> {
+        iter::NamesIter::new(&self.files)
     }
 
     /// Iterator over unique posters across all entries in the NZB.
-    pub fn posters(&self) -> iter::Posters<'_> {
-        iter::Posters::new(&self.files)
+    pub fn posters(&self) -> iter::PostersIter<'_> {
+        iter::PostersIter::new(&self.files)
     }
 
     /// Iterator over unique groups across all entries in the NZB.
-    pub fn groups(&self) -> iter::Groups<'_> {
-        iter::Groups::new(&self.files)
+    pub fn groups(&self) -> iter::GroupsIter<'_> {
+        iter::GroupsIter::new(&self.files)
     }
 }
 
@@ -293,18 +293,18 @@ impl<'a> Files<'a> {
     }
 
     /// Iterator over file names across the content files.
-    pub fn names(&self) -> iter::Names<'a> {
-        iter::Names::new(self.0)
+    pub fn names(&self) -> iter::NamesIter<'a> {
+        iter::NamesIter::new(self.0)
     }
 
     /// Iterator over unique posters across the content files.
-    pub fn posters(&self) -> iter::Posters<'a> {
-        iter::Posters::new(self.0)
+    pub fn posters(&self) -> iter::PostersIter<'a> {
+        iter::PostersIter::new(self.0)
     }
 
     /// Iterator over unique groups across the content files.
-    pub fn groups(&self) -> iter::Groups<'a> {
-        iter::Groups::new(self.0)
+    pub fn groups(&self) -> iter::GroupsIter<'a> {
+        iter::GroupsIter::new(self.0)
     }
 
     /// Returns [`true`] if any content file has the specified extension.
@@ -444,18 +444,18 @@ impl<'a> Par2<'a> {
     }
 
     /// Iterator over file names across the `.par2` files.
-    pub fn names(&self) -> iter::Names<'a> {
-        iter::Names::new(self.as_slice())
+    pub fn names(&self) -> iter::NamesIter<'a> {
+        iter::NamesIter::new(self.as_slice())
     }
 
     /// Iterator over unique posters across the `.par2` files.
-    pub fn posters(&self) -> iter::Posters<'a> {
-        iter::Posters::new(self.as_slice())
+    pub fn posters(&self) -> iter::PostersIter<'a> {
+        iter::PostersIter::new(self.as_slice())
     }
 
     /// Iterator over unique groups across the `.par2` files.
-    pub fn groups(&self) -> iter::Groups<'a> {
-        iter::Groups::new(self.as_slice())
+    pub fn groups(&self) -> iter::GroupsIter<'a> {
+        iter::GroupsIter::new(self.as_slice())
     }
 }
 
