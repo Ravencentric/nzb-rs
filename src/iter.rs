@@ -11,7 +11,7 @@ use crate::segment::Segment;
 /// Iterator over file names, created by [`Nzb::names`](crate::Nzb::names),
 /// [`Files::names`](crate::Files::names), and [`Par2::names`](crate::Par2::names).
 #[derive(Clone, Debug)]
-#[must_use = "iterators are lazy and do nothing unless consumed"]
+#[must_use]
 pub struct Names<'a>(slice::Iter<'a, File>);
 
 impl<'a> Names<'a> {
@@ -141,7 +141,7 @@ impl FusedIterator for Groups<'_> {}
 /// Iterator over non-standard `(key, values)` metadata entries in sorted key order,
 /// created by [`Meta::extras`](crate::Meta::extras).
 #[derive(Clone, Debug)]
-#[must_use = "iterators are lazy and do nothing unless consumed"]
+#[must_use]
 pub struct Extras<'a>(btree_map::Iter<'a, String, Vec<String>>);
 
 impl<'a> Extras<'a> {
@@ -179,7 +179,7 @@ impl FusedIterator for Extras<'_> {}
 /// Iterator over contiguous missing segment number ranges in ascending order,
 /// created by [`Gaps::iter`](crate::Gaps::iter).
 #[derive(Clone, Debug)]
-#[must_use = "iterators are lazy and do nothing unless consumed"]
+#[must_use]
 pub struct Gaps<'a> {
     segments: slice::Iter<'a, Segment>,
     expected: u32,
