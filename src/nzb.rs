@@ -239,6 +239,8 @@ impl Nzb {
 
 /// Borrowed view over the non-empty, sorted non-`.par2` content files of an [`Nzb`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Files<'a>(&'a [File]);
 
 impl<'a> Files<'a> {
@@ -462,6 +464,13 @@ impl<'a> Par2<'a> {
 impl fmt::Debug for Par2<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Par2").field(&self.as_slice()).finish()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Par2<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize(serializer)
     }
 }
 

@@ -118,6 +118,22 @@ impl fmt::Debug for Gaps<'_> {
     }
 }
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for Gaps<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Gap {
+            start: u32,
+            last: u32,
+        }
+
+        serializer.collect_seq(self.iter().map(|r| Gap {
+            start: r.start,
+            last: r.last,
+        }))
+    }
+}
+
 impl fmt::Display for Gaps<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fn write_gap(f: &mut fmt::Formatter<'_>, gap: RangeInclusive<u32>) -> fmt::Result {
@@ -193,6 +209,8 @@ impl<'a> IntoIterator for &Gaps<'a> {
 
 /// Borrowed view over the non-empty, sequence-ordered segments of a [`File`](crate::File).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Segments<'a>(&'a [Segment]);
 
 impl<'a> Segments<'a> {
