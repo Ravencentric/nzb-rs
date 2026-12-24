@@ -379,6 +379,12 @@ impl AsRef<[File]> for Files<'_> {
     }
 }
 
+impl<'a> From<Files<'a>> for &'a [File] {
+    fn from(files: Files<'a>) -> Self {
+        files.0
+    }
+}
+
 impl<I: SliceIndex<[File]>> Index<I> for Files<'_> {
     type Output = I::Output;
 
@@ -527,6 +533,12 @@ impl Hash for Par2<'_> {
 impl AsRef<[File]> for Par2<'_> {
     fn as_ref(&self) -> &[File] {
         self.as_slice()
+    }
+}
+
+impl<'a> From<Par2<'a>> for &'a [File] {
+    fn from(par2: Par2<'a>) -> Self {
+        par2.as_slice()
     }
 }
 
@@ -722,6 +734,8 @@ mod tests {
         assert_eq!(files[0].path().unwrap().name(), "movie.nfo");
         assert_eq!(files[..2].len(), 2);
         assert_eq!(files.as_ref().len(), 2);
+        let files_slice: &[File] = nzb.files().into();
+        assert_eq!(files_slice.len(), 2);
         assert_eq!(files.into_iter().count(), 2);
         assert_eq!((&files).into_iter().count(), 2);
         assert!(files.has_extension("mkv"));
@@ -744,6 +758,8 @@ mod tests {
         assert_eq!(par2[0].path().unwrap().name(), "movie.par2");
         assert_eq!(par2[1..2].len(), 1);
         assert_eq!(par2.as_ref().len(), 2);
+        let par2_slice: &[File] = nzb.par2().into();
+        assert_eq!(par2_slice.len(), 2);
         assert_eq!(par2.into_iter().count(), 2);
         assert_eq!((&par2).into_iter().count(), 2);
 
