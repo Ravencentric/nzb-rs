@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -19,6 +20,8 @@ struct FileCache {
 /// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
 /// are treated as path separators identically on all platforms.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct FilePath<'a>(&'a str);
 
 impl<'a> FilePath<'a> {
@@ -51,6 +54,24 @@ impl<'a> FilePath<'a> {
     pub fn extension(&self) -> Option<&'a str> {
         subject::file_extension(self.name())
     }
+
+    /// Returns [`true`] if the final file name component has the specified extension.
+    ///
+    /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
+    #[must_use]
+    pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
+        subject::has_extension(self.name(), ext.as_ref())
+    }
+
+    /// Returns [`true`] if the path is absolute on Unix or Windows
+    /// (starts with `/`, a UNC/verbatim prefix `\\`, or a drive root like `C:\` or `C:/`).
+    #[must_use]
+    pub fn is_absolute(&self) -> bool {
+        matches!(
+            self.0.as_bytes(),
+            [b'/', ..] | [b'\\', b'\\', ..] | [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..]
+        )
+    }
 }
 
 impl fmt::Display for FilePath<'_> {
@@ -62,6 +83,18 @@ impl fmt::Display for FilePath<'_> {
 impl AsRef<str> for FilePath<'_> {
     fn as_ref(&self) -> &str {
         self.0
+    }
+}
+
+impl Borrow<str> for FilePath<'_> {
+    fn borrow(&self) -> &str {
+        self.0
+    }
+}
+
+impl<'a> From<FilePath<'a>> for &'a str {
+    fn from(path: FilePath<'a>) -> Self {
+        path.0
     }
 }
 
@@ -77,6 +110,12 @@ impl PartialEq<&str> for FilePath<'_> {
     }
 }
 
+impl PartialEq<String> for FilePath<'_> {
+    fn eq(&self, other: &String) -> bool {
+        self.0 == other
+    }
+}
+
 impl PartialEq<FilePath<'_>> for str {
     fn eq(&self, other: &FilePath<'_>) -> bool {
         self == other.0
@@ -86,6 +125,12 @@ impl PartialEq<FilePath<'_>> for str {
 impl PartialEq<FilePath<'_>> for &str {
     fn eq(&self, other: &FilePath<'_>) -> bool {
         *self == other.0
+    }
+}
+
+impl PartialEq<FilePath<'_>> for String {
+    fn eq(&self, other: &FilePath<'_>) -> bool {
+        self == other.0
     }
 }
 
@@ -268,8 +313,7 @@ impl File {
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.path()
-            .is_some_and(|path| subject::has_extension(path.name(), ext.as_ref()))
+        self.path().is_some_and(|path| path.has_extension(ext))
     }
 
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
@@ -420,6 +464,39 @@ mod tests {
 
         let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(dir_only.path(), None);
+
+        // Additional trait conversions, equality, and Borrow<str> lookup.
+        let owned = String::from("movie.mkv");
+        assert_eq!(flat.path().unwrap(), owned);
+        assert_eq!(owned, flat.path().unwrap());
+        let borrowed: &str = flat.path().unwrap().into();
+        assert_eq!(borrowed, "movie.mkv");
+        assert!(flat.path().unwrap().has_extension("MKV"));
+        assert!(flat.path().unwrap().has_extension(".mkv"));
+        assert!(!flat.path().unwrap().has_extension("mp4"));
+
+        let set = std::collections::HashSet::from([flat.path().unwrap()]);
+        assert!(set.contains("movie.mkv"));
+    }
+
+    #[rstest::rstest]
+    #[case::unix_root("/movie.mkv", true)]
+    #[case::unix_nested("/etc/passwd", true)]
+    #[case::windows_backslash(r"C:\Users\bob\movie.mkv", true)]
+    #[case::windows_forward_slash("c:/Users/bob/movie.mkv", true)]
+    #[case::windows_unc(r"\\server\share\movie.mkv", true)]
+    #[case::windows_verbatim(r"\\?\C:\movie.mkv", true)]
+    #[case::flat("movie.mkv", false)]
+    #[case::relative_dir("Season 1/movie.mkv", false)]
+    #[case::parent_traversal("../movie.mkv", false)]
+    #[case::drive_relative("C:movie.mkv", false)]
+    #[case::colon_in_title("V: The Complete Series.mkv", false)]
+    #[case::rooted_backslash(r"\movie.mkv", false)]
+    fn test_file_path_is_absolute(#[case] raw: &str, #[case] expected: bool) {
+        let ts = Timestamp::from_second(1_706_440_708).unwrap();
+        let subject = format!(r#"[1/1] - "{raw}" yEnc (1/1) 100"#);
+        let file = File::new("p", ts, subject, ["g"], [seg(1)]).unwrap();
+        assert_eq!(file.path().unwrap().is_absolute(), expected);
     }
 
     #[test]
@@ -446,6 +523,10 @@ mod tests {
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
         assert_eq!(roundtripped.path().unwrap().name(), "movie.mkv");
+        assert_eq!(
+            serde_json::to_string(&roundtripped.path().unwrap()).unwrap(),
+            r#""movie.mkv""#
+        );
         assert_eq!(roundtripped.size(), 100);
 
         let empty_groups = r#"{
