@@ -119,7 +119,7 @@ impl Nzb {
     ///         "#;
     ///     let nzb = Nzb::parse(xml)?;
     ///     println!("{:#?}", nzb);
-    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -149,7 +149,7 @@ impl Nzb {
     /// fn main() -> Result<(), NzbFromBytesError> {
     ///     let bytes = std::fs::read("tests/nzbs/big_buck_bunny.nzb").unwrap();
     ///     let nzb = Nzb::from_bytes(&bytes)?;
-    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -180,7 +180,7 @@ impl Nzb {
     /// fn main() -> Result<(), NzbFromFileError> {
     ///     let nzb = Nzb::from_file("tests/nzbs/big_buck_bunny.nzb")?;
     ///     println!("{:#?}", nzb);
-    ///     assert_eq!(nzb.files().primary().name(), Some("Big Buck Bunny - S01E01.mkv"));
+    ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
     /// ```
@@ -563,7 +563,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(nzb.files().primary().name(), Some("movie.part01.rar"));
+        assert_eq!(nzb.files().primary().path().unwrap().name(), "movie.part01.rar");
     }
 
     #[test]
@@ -592,7 +592,7 @@ mod tests {
     fn test_from_bytes_plain_utf8() {
         let bytes = fs::read("tests/nzbs/spec_example.nzb").unwrap();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.files().primary().name(), Some("abc-mr2a.r01"));
+        assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
 
     #[test]
@@ -606,7 +606,7 @@ mod tests {
     fn test_from_bytes_gzip() {
         let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.files().primary().name(), Some("abc-mr2a.r01"));
+        assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
 
     #[cfg(feature = "gzip")]
@@ -680,10 +680,10 @@ mod tests {
         let files = nzb.files();
         assert_eq!(files.len(), 2);
         assert_eq!(files.size(), 1050);
-        assert_eq!(files.first().name(), Some("movie.nfo"));
-        assert_eq!(files.last().name(), Some("movie.mkv"));
-        assert_eq!(files.primary().name(), Some("movie.mkv"));
-        assert_eq!(files[0].name(), Some("movie.nfo"));
+        assert_eq!(files.first().path().unwrap().name(), "movie.nfo");
+        assert_eq!(files.last().path().unwrap().name(), "movie.mkv");
+        assert_eq!(files.primary().path().unwrap().name(), "movie.mkv");
+        assert_eq!(files[0].path().unwrap().name(), "movie.nfo");
         assert_eq!(files[..2].len(), 2);
         assert_eq!(files.as_ref().len(), 2);
         assert_eq!(files.into_iter().count(), 2);
@@ -700,7 +700,7 @@ mod tests {
         assert_eq!(par2.len(), 2);
         assert_eq!(par2.size(), 300);
         assert!((par2.percentage() - (300.0 / 1350.0 * 100.0)).abs() < 1e-12);
-        assert_eq!(par2[0].name(), Some("movie.par2"));
+        assert_eq!(par2[0].path().unwrap().name(), "movie.par2");
         assert_eq!(par2[1..2].len(), 1);
         assert_eq!(par2.as_ref().len(), 2);
         assert_eq!(par2.into_iter().count(), 2);

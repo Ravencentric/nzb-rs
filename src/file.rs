@@ -262,55 +262,32 @@ impl File {
         self.cache.path.map(|(start, end)| FilePath(&self.subject[start..end]))
     }
 
-    /// Complete name of the file with its extension extracted from the subject.
-    /// May return [`None`] if it fails to extract the name.
-    #[must_use]
-    pub fn name(&self) -> Option<&str> {
-        self.cache
-            .path
-            .map(|(start, end)| subject::file_name(&self.subject[start..end]))
-    }
-
-    /// Base name of the file without its extension extracted from the [`File::name`].
-    /// May return [`None`] if it fails to extract the stem.
-    #[must_use]
-    pub fn stem(&self) -> Option<&str> {
-        self.name().map(subject::file_stem)
-    }
-
-    /// Extension of the file extracted from the [`File::name`].
-    /// May return [`None`] if it fails to extract the extension.
-    #[must_use]
-    pub fn extension(&self) -> Option<&str> {
-        self.name().and_then(subject::file_extension)
-    }
-
     /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
     ///
     /// This method ensures consistent extension comparison
     /// by normalizing the extension (removing any leading dot) and handling case-folding.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.name()
-            .is_some_and(|name| subject::has_extension(name, ext.as_ref()))
+        self.path()
+            .is_some_and(|path| subject::has_extension(path.name(), ext.as_ref()))
     }
 
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
     #[must_use]
     pub fn is_par2(&self) -> bool {
-        self.name().is_some_and(subject::is_par2)
+        self.path().is_some_and(|path| subject::is_par2(path.name()))
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.name().is_some_and(subject::is_rar)
+        self.path().is_some_and(|path| subject::is_rar(path.name()))
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        self.stem().is_none_or(subject::is_obfuscated)
+        self.path().is_none_or(|path| subject::is_obfuscated(path.stem()))
     }
 }
 
@@ -346,7 +323,7 @@ mod tests {
 
         assert_eq!(file.poster(), "");
         assert_eq!(file.subject(), "");
-        assert_eq!(file.name(), None);
+        assert_eq!(file.path(), None);
         assert_eq!(file.groups(), ["alt.binaries.a", "alt.binaries.b"]);
         assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
     }
@@ -363,9 +340,10 @@ mod tests {
             [seg(1)],
         )
         .unwrap();
-        assert_eq!(nested_obf.name(), Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"));
-        assert_eq!(nested_obf.stem(), Some("599c1c9e2bdfb5114044bf25152b7eaa"));
-        assert_eq!(nested_obf.extension(), Some("mkv"));
+        let path = nested_obf.path().unwrap();
+        assert_eq!(path.name(), "599c1c9e2bdfb5114044bf25152b7eaa.mkv");
+        assert_eq!(path.stem(), "599c1c9e2bdfb5114044bf25152b7eaa");
+        assert_eq!(path.extension(), Some("mkv"));
         assert!(nested_obf.is_obfuscated());
 
         let win = File::new(
@@ -376,13 +354,14 @@ mod tests {
             [seg(1)],
         )
         .unwrap();
-        assert_eq!(win.name(), Some("Great Distro (2020).iso"));
-        assert_eq!(win.stem(), Some("Great Distro (2020)"));
-        assert_eq!(win.extension(), Some("iso"));
+        let path = win.path().unwrap();
+        assert_eq!(path.name(), "Great Distro (2020).iso");
+        assert_eq!(path.stem(), "Great Distro (2020)");
+        assert_eq!(path.extension(), Some("iso"));
         assert!(!win.is_obfuscated());
 
         let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
-        assert_eq!(dir_only.name(), None);
+        assert_eq!(dir_only.path(), None);
         assert!(!dir_only.has_extension("mkv"));
         assert!(dir_only.is_obfuscated());
     }
@@ -466,7 +445,7 @@ mod tests {
         assert!(!json.contains("\"cache\""));
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
-        assert_eq!(roundtripped.name(), Some("movie.mkv"));
+        assert_eq!(roundtripped.path().unwrap().name(), "movie.mkv");
         assert_eq!(roundtripped.size(), 100);
 
         let empty_groups = r#"{
