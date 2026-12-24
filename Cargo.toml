@@ -24,6 +24,9 @@ default = ["gzip"]
 gzip = ["dep:flate2"]
 serde = ["dep:serde", "jiff/serde"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints.rust]
 unsafe_code = "forbid"
 
