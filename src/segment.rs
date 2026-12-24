@@ -237,6 +237,12 @@ impl<'a> Segments<'a> {
         self.0.len()
     }
 
+    /// Returns a segment or subslice depending on the index, or [`None`] if out of bounds.
+    #[must_use]
+    pub fn get<I: SliceIndex<[Segment]>>(&self, index: I) -> Option<&'a I::Output> {
+        self.0.get(index)
+    }
+
     /// First segment in sequence order.
     #[must_use]
     pub fn first(&self) -> &'a Segment {
@@ -324,6 +330,9 @@ mod tests {
         assert_eq!(view.len(), 4);
         assert_eq!(view.first().number(), 1);
         assert_eq!(view.last().number(), 3);
+        assert_eq!(view.get(1).unwrap().number(), 2);
+        assert_eq!(view.get(4), None);
+        assert_eq!(view.get(1..3).unwrap().len(), 2);
         assert_eq!(view[0].number(), 1);
         assert_eq!(view[1..3].len(), 2);
         assert_eq!(view.as_ref(), &segs);

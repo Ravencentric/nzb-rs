@@ -262,6 +262,12 @@ impl<'a> Files<'a> {
         self.0.len()
     }
 
+    /// Returns a content file or subslice depending on the index, or [`None`] if out of bounds.
+    #[must_use]
+    pub fn get<I: SliceIndex<[File]>>(&self, index: I) -> Option<&'a I::Output> {
+        self.0.get(index)
+    }
+
     /// First content file in sort order.
     #[must_use]
     pub fn first(&self) -> &'a File {
@@ -425,6 +431,24 @@ impl<'a> Par2<'a> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.as_slice().is_empty()
+    }
+
+    /// Returns a `.par2` file or subslice depending on the index, or [`None`] if out of bounds.
+    #[must_use]
+    pub fn get<I: SliceIndex<[File]>>(&self, index: I) -> Option<&'a I::Output> {
+        self.as_slice().get(index)
+    }
+
+    /// First `.par2` file in sort order, or [`None`] if empty.
+    #[must_use]
+    pub fn first(&self) -> Option<&'a File> {
+        self.as_slice().first()
+    }
+
+    /// Last `.par2` file in sort order, or [`None`] if empty.
+    #[must_use]
+    pub fn last(&self) -> Option<&'a File> {
+        self.as_slice().last()
     }
 
     /// Total size of all `.par2` files in bytes.
@@ -692,6 +716,9 @@ mod tests {
         assert_eq!(files.first().path().unwrap().name(), "movie.nfo");
         assert_eq!(files.last().path().unwrap().name(), "movie.mkv");
         assert_eq!(files.primary().path().unwrap().name(), "movie.mkv");
+        assert_eq!(files.get(1).unwrap().path().unwrap().name(), "movie.mkv");
+        assert_eq!(files.get(2), None);
+        assert_eq!(files.get(..2).unwrap().len(), 2);
         assert_eq!(files[0].path().unwrap().name(), "movie.nfo");
         assert_eq!(files[..2].len(), 2);
         assert_eq!(files.as_ref().len(), 2);
@@ -709,6 +736,11 @@ mod tests {
         assert_eq!(par2.len(), 2);
         assert_eq!(par2.size(), 300);
         assert!((par2.percentage() - (300.0 / 1350.0 * 100.0)).abs() < 1e-12);
+        assert_eq!(par2.first().unwrap().path().unwrap().name(), "movie.par2");
+        assert_eq!(par2.last().unwrap().path().unwrap().name(), "movie.vol00+01.par2");
+        assert_eq!(par2.get(1).unwrap().path().unwrap().name(), "movie.vol00+01.par2");
+        assert_eq!(par2.get(2), None);
+        assert_eq!(par2.get(..2).unwrap().len(), 2);
         assert_eq!(par2[0].path().unwrap().name(), "movie.par2");
         assert_eq!(par2[1..2].len(), 1);
         assert_eq!(par2.as_ref().len(), 2);
@@ -745,6 +777,9 @@ mod tests {
         let par2 = nzb.par2();
         assert!(par2.is_empty());
         assert_eq!(par2.len(), 0);
+        assert_eq!(par2.first(), None);
+        assert_eq!(par2.last(), None);
+        assert_eq!(par2.get(0), None);
         assert_eq!(par2.size(), 0);
         assert_eq!(par2.percentage(), 0.0);
         assert_eq!(par2.names().count(), 0);
