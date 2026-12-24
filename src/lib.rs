@@ -16,7 +16,7 @@ pub use jiff::Timestamp;
 pub use crate::errors::{
     FileAttributeKind, FileError, NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError, SegmentError,
 };
-pub use crate::file::File;
+pub use crate::file::{File, FilePath};
 pub use crate::meta::{Meta, MetaBuilder};
 pub use crate::nzb::{Files, Nzb, Par2};
 pub use crate::segment::{Gaps, Segment, Segments};

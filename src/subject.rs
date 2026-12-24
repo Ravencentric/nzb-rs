@@ -133,6 +133,17 @@ fn has_valid_file_name(path: &str) -> bool {
     !name.is_empty() && !matches!(name, "." | "..")
 }
 
+/// Returns the directory prefix before the final `/` or `\` outside brackets, if any.
+pub(crate) fn file_parent(path: &str) -> Option<&str> {
+    let i = find_path_sep(path)?;
+    let trimmed = path[..i].trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        Some(&path[..1])
+    } else {
+        Some(trimmed)
+    }
+}
+
 /// Attempts to extract a file path (or filename) from the subject.
 ///
 /// Returns `None` if no valid file path can be identified (including directory-only
