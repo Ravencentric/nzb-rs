@@ -268,6 +268,12 @@ impl AsRef<[Segment]> for Segments<'_> {
     }
 }
 
+impl<'a> From<Segments<'a>> for &'a [Segment] {
+    fn from(segments: Segments<'a>) -> Self {
+        segments.0
+    }
+}
+
 impl<I: SliceIndex<[Segment]>> Index<I> for Segments<'_> {
     type Output = I::Output;
 
@@ -336,6 +342,8 @@ mod tests {
         assert_eq!(view[0].number(), 1);
         assert_eq!(view[1..3].len(), 2);
         assert_eq!(view.as_ref(), &segs);
+        let seg_slice: &[Segment] = view.into();
+        assert_eq!(seg_slice, &segs);
         assert_eq!(view.into_iter().count(), 4);
         assert!(view.gaps().is_empty());
         assert_eq!(view.gaps().total(), 0);
