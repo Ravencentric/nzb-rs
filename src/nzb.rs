@@ -317,7 +317,7 @@ impl<'a> Files<'a> {
 
     /// Returns [`true`] if any content file has the specified extension.
     ///
-    /// Compares case-insensitively after stripping a single leading dot from `ext`.
+    /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         let ext = ext.as_ref();
