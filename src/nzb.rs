@@ -332,52 +332,74 @@ impl<'a> Files<'a> {
         })
     }
 
+    /// Returns [`true`] if files matching `predicate` make up at least 50% of the
+    /// content size (or at least 50% of the content file count when total content size is `0`).
+    fn has_majority(&self, mut predicate: impl FnMut(&File) -> bool) -> bool {
+        let total = self.size();
+
+        if total == 0 {
+            let true_at = self.0.len().div_ceil(2);
+            let false_at = self.0.len() / 2 + 1;
+            let mut matched = 0usize;
+            let mut unmatched = 0usize;
+
+            for file in self.0 {
+                if predicate(file) {
+                    matched += 1;
+                    if matched >= true_at {
+                        return true;
+                    }
+                } else {
+                    unmatched += 1;
+                    if unmatched >= false_at {
+                        return false;
+                    }
+                }
+            }
+            return matched >= unmatched;
+        }
+
+        // Only early-exit when `total` did not saturate at `u64::MAX`, so the
+        // threshold matches the exact saturating comparison `matched >= unmatched`.
+        let can_early_exit = total < u64::MAX;
+        let true_at = total.div_ceil(2);
+        let false_at = total / 2 + 1;
+        let mut matched: u64 = 0;
+        let mut unmatched: u64 = 0;
+
+        for file in self.0 {
+            let size = file.size();
+            if size == 0 {
+                continue;
+            }
+            if predicate(file) {
+                matched = matched.saturating_add(size);
+                if can_early_exit && matched >= true_at {
+                    return true;
+                }
+            } else {
+                unmatched = unmatched.saturating_add(size);
+                if can_early_exit && unmatched >= false_at {
+                    return false;
+                }
+            }
+        }
+
+        matched >= unmatched
+    }
+
     /// Returns [`true`] if `.rar` files make up at least 50% of the content size
     /// (or at least 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        let mut rar_size: u64 = 0;
-        let mut other_size: u64 = 0;
-        let mut rar_count: usize = 0;
-
-        for file in self.0 {
-            if file.is_rar() {
-                rar_size = rar_size.saturating_add(file.size());
-                rar_count += 1;
-            } else {
-                other_size = other_size.saturating_add(file.size());
-            }
-        }
-
-        if rar_size == 0 && other_size == 0 {
-            rar_count >= self.0.len() - rar_count
-        } else {
-            rar_size >= other_size
-        }
+        self.has_majority(File::is_rar)
     }
 
     /// Returns [`true`] if obfuscated files make up at least 50% of the content size
     /// (or at least 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        let mut obfuscated_size: u64 = 0;
-        let mut other_size: u64 = 0;
-        let mut obfuscated_count: usize = 0;
-
-        for file in self.0 {
-            if file.is_obfuscated() {
-                obfuscated_size = obfuscated_size.saturating_add(file.size());
-                obfuscated_count += 1;
-            } else {
-                other_size = other_size.saturating_add(file.size());
-            }
-        }
-
-        if obfuscated_size == 0 && other_size == 0 {
-            obfuscated_count >= self.0.len() - obfuscated_count
-        } else {
-            obfuscated_size >= other_size
-        }
+        self.has_majority(File::is_obfuscated)
     }
 }
 
@@ -843,13 +865,44 @@ mod tests {
         .unwrap();
         assert!(half.files().is_rar());
 
-        // Minority byte share is not RAR.
+        // Odd total boundaries: 51 vs 50 is RAR, 50 vs 51 is not.
+        let odd_majority = Nzb::new(
+            Meta::new(),
+            [make_file("\"archive.rar\"", 51), make_file("\"video.mkv\"", 50)],
+        )
+        .unwrap();
+        assert!(odd_majority.files().is_rar());
+
         let minority = Nzb::new(
             Meta::new(),
             [make_file("\"archive.rar\"", 50), make_file("\"video.mkv\"", 51)],
         )
         .unwrap();
         assert!(!minority.files().is_rar());
+
+        // Zero-byte files do not affect byte-weighted outcome when total > 0.
+        let mixed_zero = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"video.mkv\"", 100),
+                make_file("\"a.rar\"", 0),
+                make_file("\"b.r00\"", 0),
+            ],
+        )
+        .unwrap();
+        assert!(!mixed_zero.files().is_rar());
+
+        // Tie reached on the final file after a large non-RAR file.
+        let late_tie = Nzb::new(
+            Meta::new(),
+            [
+                make_file("[1/3] - \"video.mkv\"", 100),
+                make_file("[2/3] - \"a.rar\"", 50),
+                make_file("[3/3] - \"b.r00\"", 50),
+            ],
+        )
+        .unwrap();
+        assert!(late_tie.files().is_rar());
 
         // Zero-size fallback uses >= 50% of count.
         let zero_half = Nzb::new(
@@ -914,6 +967,39 @@ mod tests {
         )
         .unwrap();
         assert!(half.files().is_obfuscated());
+
+        // Odd total boundaries: 51 vs 50 is obfuscated, 50 vs 51 is not.
+        let odd_majority = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 50),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 51),
+            ],
+        )
+        .unwrap();
+        assert!(odd_majority.files().is_obfuscated());
+
+        let odd_minority = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 51),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 50),
+            ],
+        )
+        .unwrap();
+        assert!(!odd_minority.files().is_obfuscated());
+
+        // Zero-byte files do not affect byte-weighted outcome when total > 0.
+        let mixed_zero = Nzb::new(
+            Meta::new(),
+            [
+                make_file("\"Big Buck Bunny - S01E01.mkv\"", 100),
+                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
+                make_file("\"b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin\"", 0),
+            ],
+        )
+        .unwrap();
+        assert!(!mixed_zero.files().is_obfuscated());
 
         // Zero-size fallback uses >= 50% of count.
         let zero_half = Nzb::new(
