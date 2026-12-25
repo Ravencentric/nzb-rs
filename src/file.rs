@@ -1,5 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::num::NonZeroUsize;
 
 use jiff::Timestamp;
 
@@ -10,7 +12,7 @@ use crate::subject;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FileCache {
     size: u64,
-    path: Option<(usize, usize)>,
+    path: Option<subject::PathSpan>,
     filenum: Option<(u32, u32)>,
 }
 
@@ -18,40 +20,55 @@ struct FileCache {
 ///
 /// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
 /// are treated as path separators identically on all platforms.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
-pub struct FilePath<'a>(&'a str);
+#[derive(Copy, Clone)]
+pub struct FilePath<'a> {
+    path: &'a str,
+    name: usize,
+    ext: Option<NonZeroUsize>,
+}
 
 impl<'a> FilePath<'a> {
     /// Full extracted path, including any directory prefix.
     #[must_use]
     pub fn as_str(&self) -> &'a str {
-        self.0
+        self.path
     }
 
     /// Directory prefix before the final path separator, if any.
     #[must_use]
     pub fn parent(&self) -> Option<&'a str> {
-        subject::file_parent(self.0)
+        if self.name == 0 {
+            return None;
+        }
+        let dir = self.path[..self.name - 1].trim_end_matches(['/', '\\']);
+        if dir.is_empty() {
+            // Only leading separators preceded the filename (e.g. `"/movie.mkv"` or `"///movie.mkv"`),
+            // so return the root separator itself (`"/"` or `r"\"`) instead of an empty string.
+            Some(&self.path[..1])
+        } else {
+            Some(dir)
+        }
     }
 
     /// Final file name component (with its extension), without any directory prefix.
     #[must_use]
     pub fn name(&self) -> &'a str {
-        subject::file_name(self.0)
+        &self.path[self.name..]
     }
 
     /// Final file name component without its extension.
     #[must_use]
     pub fn stem(&self) -> &'a str {
-        subject::file_stem(self.name())
+        match self.ext {
+            Some(ext) => &self.path[self.name..ext.get() - 1],
+            None => self.name(),
+        }
     }
 
     /// Extension of the final file name component (without the leading dot), if any.
     #[must_use]
     pub fn extension(&self) -> Option<&'a str> {
-        subject::file_extension(self.name())
+        self.ext.map(|ext| &self.path[ext.get()..])
     }
 
     /// Returns [`true`] if the final file name component has the specified extension.
@@ -59,7 +76,8 @@ impl<'a> FilePath<'a> {
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        subject::has_extension(self.name(), ext.as_ref())
+        self.extension()
+            .is_some_and(|file_ext| subject::ext_matches(file_ext, ext.as_ref()))
     }
 
     /// Returns [`true`] if the path is absolute on Unix or Windows
@@ -67,63 +85,102 @@ impl<'a> FilePath<'a> {
     #[must_use]
     pub fn is_absolute(&self) -> bool {
         matches!(
-            self.0.as_bytes(),
+            self.path.as_bytes(),
             [b'/', ..] | [b'\\', b'\\', ..] | [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..]
         )
     }
 }
 
+impl fmt::Debug for FilePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("FilePath").field(&self.path).finish()
+    }
+}
+
 impl fmt::Display for FilePath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        f.write_str(self.path)
+    }
+}
+
+impl PartialEq for FilePath<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+impl Eq for FilePath<'_> {}
+
+impl PartialOrd for FilePath<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FilePath<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.path.cmp(other.path)
+    }
+}
+
+impl Hash for FilePath<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.path.hash(state);
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for FilePath<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.path)
     }
 }
 
 impl AsRef<str> for FilePath<'_> {
     fn as_ref(&self) -> &str {
-        self.0
+        self.path
     }
 }
 
 impl<'a> From<FilePath<'a>> for &'a str {
     fn from(path: FilePath<'a>) -> Self {
-        path.0
+        path.path
     }
 }
 
 impl PartialEq<str> for FilePath<'_> {
     fn eq(&self, other: &str) -> bool {
-        self.0 == other
+        self.path == other
     }
 }
 
 impl PartialEq<&str> for FilePath<'_> {
     fn eq(&self, other: &&str) -> bool {
-        self.0 == *other
+        self.path == *other
     }
 }
 
 impl PartialEq<String> for FilePath<'_> {
     fn eq(&self, other: &String) -> bool {
-        self.0 == other
+        self.path == other
     }
 }
 
 impl PartialEq<FilePath<'_>> for str {
     fn eq(&self, other: &FilePath<'_>) -> bool {
-        self == other.0
+        self == other.path
     }
 }
 
 impl PartialEq<FilePath<'_>> for &str {
     fn eq(&self, other: &FilePath<'_>) -> bool {
-        *self == other.0
+        *self == other.path
     }
 }
 
 impl PartialEq<FilePath<'_>> for String {
     fn eq(&self, other: &FilePath<'_>) -> bool {
-        self == other.0
+        self == other.path
     }
 }
 
@@ -297,7 +354,11 @@ impl File {
     /// File path extracted from the subject, if a valid filename could be identified.
     #[must_use]
     pub fn path(&self) -> Option<FilePath<'_>> {
-        self.cache.path.map(|(start, end)| FilePath(&self.subject[start..end]))
+        self.cache.path.map(|span| FilePath {
+            path: &self.subject[span.start..span.end.get()],
+            name: span.name,
+            ext: span.ext,
+        })
     }
 
     /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
@@ -311,13 +372,17 @@ impl File {
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
     #[must_use]
     pub fn is_par2(&self) -> bool {
-        self.path().is_some_and(|path| subject::is_par2(path.name()))
+        self.path()
+            .and_then(|path| path.extension())
+            .is_some_and(subject::is_par2_ext)
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.path().is_some_and(|path| subject::is_rar(path.name()))
+        self.path()
+            .and_then(|path| path.extension())
+            .is_some_and(subject::is_rar_ext)
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
@@ -451,21 +516,35 @@ mod tests {
         assert_eq!(rooted.path().unwrap().parent(), Some("/"));
         assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
 
+        let multi_root = File::new("p", ts, r#"[1/1] - "///movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(multi_root.path().unwrap().parent(), Some("/"));
+        assert_eq!(multi_root.path().unwrap().name(), "movie.mkv");
+
         let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
+
+        let dotfile = File::new("p", ts, r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let dotpath = dotfile.path().unwrap();
+        assert_eq!(dotpath.parent(), Some("dir"));
+        assert_eq!(dotpath.name(), ".hidden");
+        assert_eq!(dotpath.stem(), ".hidden");
+        assert_eq!(dotpath.extension(), None);
 
         let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(dir_only.path(), None);
 
-        // Additional trait conversions, equality, and extension check.
+        // Additional trait conversions, Debug, Ord, Hash, equality, and extension check.
+        let flat_path = flat.path().unwrap();
+        assert_eq!(format!("{flat_path:?}"), r#"FilePath("movie.mkv")"#);
+        assert!(flat_path > nested.path().unwrap());
         let owned = String::from("movie.mkv");
-        assert_eq!(flat.path().unwrap(), owned);
-        assert_eq!(owned, flat.path().unwrap());
-        let borrowed: &str = flat.path().unwrap().into();
+        assert_eq!(flat_path, owned);
+        assert_eq!(owned, flat_path);
+        let borrowed: &str = flat_path.into();
         assert_eq!(borrowed, "movie.mkv");
-        assert!(flat.path().unwrap().has_extension("MKV"));
-        assert!(flat.path().unwrap().has_extension(".mkv"));
-        assert!(!flat.path().unwrap().has_extension("mp4"));
+        assert!(flat_path.has_extension("MKV"));
+        assert!(flat_path.has_extension(".mkv"));
+        assert!(!flat_path.has_extension("mp4"));
     }
 
     #[rstest::rstest]
