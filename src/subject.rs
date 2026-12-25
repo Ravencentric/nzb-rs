@@ -254,12 +254,16 @@ fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
     Some((stem, ext))
 }
 
+/// Trims whitespace and strips a single leading dot from an extension query.
+pub(crate) fn normalize_ext(ext: &str) -> &str {
+    let ext = ext.trim();
+    ext.strip_prefix('.').unwrap_or(ext)
+}
+
 /// Returns `true` if `file_ext` matches `ext` case-insensitively after trimming
 /// whitespace and stripping a single leading dot from `ext`.
 pub(crate) fn ext_matches(file_ext: &str, ext: &str) -> bool {
-    let ext = ext.trim();
-    let ext = ext.strip_prefix('.').unwrap_or(ext);
-    file_ext.eq_ignore_ascii_case(ext)
+    file_ext.eq_ignore_ascii_case(normalize_ext(ext))
 }
 
 /// Returns `true` if `ext` is a recognized RAR-related extension (case-insensitive).

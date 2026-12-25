@@ -12,6 +12,7 @@ use crate::io;
 use crate::iter;
 use crate::meta::Meta;
 use crate::parser::parse_files;
+use crate::subject;
 use crate::xml;
 
 /// Represents an NZB.
@@ -320,8 +321,15 @@ impl<'a> Files<'a> {
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        let ext = ext.as_ref();
-        self.0.iter().any(|f| f.has_extension(ext))
+        let ext = subject::normalize_ext(ext.as_ref());
+        if ext.is_empty() {
+            return false;
+        }
+        self.0.iter().any(|f| {
+            f.path()
+                .and_then(|p| p.extension())
+                .is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
+        })
     }
 
     /// Returns [`true`] if `.rar` files make up more than 50% of the content size
