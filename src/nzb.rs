@@ -332,8 +332,8 @@ impl<'a> Files<'a> {
         })
     }
 
-    /// Returns [`true`] if `.rar` files make up more than 50% of the content size
-    /// (or more than 50% of the content file count when total content size is `0`).
+    /// Returns [`true`] if `.rar` files make up at least 50% of the content size
+    /// (or at least 50% of the content file count when total content size is `0`).
     #[must_use]
     pub fn is_rar(&self) -> bool {
         let mut rar_size: u64 = 0;
@@ -350,9 +350,9 @@ impl<'a> Files<'a> {
         }
 
         if rar_size == 0 && other_size == 0 {
-            rar_count > self.0.len() - rar_count
+            rar_count >= self.0.len() - rar_count
         } else {
-            rar_size > other_size
+            rar_size >= other_size
         }
     }
 
@@ -835,32 +835,40 @@ mod tests {
         .unwrap();
         assert!(scene.files().is_rar());
 
-        // Exact 50/50 byte split is not a strict majority.
+        // Exact 50/50 byte split is treated as RAR (>= 50%).
         let half = Nzb::new(
             Meta::new(),
             [make_file("\"archive.rar\"", 100), make_file("\"video.mkv\"", 100)],
         )
         .unwrap();
-        assert!(!half.files().is_rar());
+        assert!(half.files().is_rar());
 
-        // Zero-size fallback uses strict count majority (> 50%).
-        let zero_tie = Nzb::new(
+        // Minority byte share is not RAR.
+        let minority = Nzb::new(
+            Meta::new(),
+            [make_file("\"archive.rar\"", 50), make_file("\"video.mkv\"", 51)],
+        )
+        .unwrap();
+        assert!(!minority.files().is_rar());
+
+        // Zero-size fallback uses >= 50% of count.
+        let zero_half = Nzb::new(
             Meta::new(),
             [make_file("\"archive.rar\"", 0), make_file("\"video.mkv\"", 0)],
         )
         .unwrap();
-        assert!(!zero_tie.files().is_rar());
+        assert!(zero_half.files().is_rar());
 
-        let zero_majority = Nzb::new(
+        let zero_minority = Nzb::new(
             Meta::new(),
             [
                 make_file("\"archive.rar\"", 0),
-                make_file("\"archive.r00\"", 0),
-                make_file("\"release.nfo\"", 0),
+                make_file("\"video1.mkv\"", 0),
+                make_file("\"video2.mkv\"", 0),
             ],
         )
         .unwrap();
-        assert!(zero_majority.files().is_rar());
+        assert!(!zero_minority.files().is_rar());
     }
 
     #[test]
