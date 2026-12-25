@@ -201,15 +201,35 @@ impl Iterator for GapsIter<'_> {
     type Item = RangeInclusive<u32>;
 
     fn next(&mut self) -> Option<RangeInclusive<u32>> {
+        // Example: `segments = [2, 2, 5, 6]` (yields `1..=1`, then `3..=4`):
         for seg in self.segments.by_ref() {
             let num = seg.number();
-            let gap = (self.expected < num).then_some(RangeInclusive {
-                start: self.expected,
-                last: num - 1,
-            });
-            self.expected = self.expected.max(num.saturating_add(1));
-            if gap.is_some() {
-                return gap;
+            let expected = self.expected; // starts at 1
+
+            // Invariants: self.segments is a) sorted (non-decreasing) and b) 1-based (segment.number >= 1).
+            // So we can always rely on num being greater than or equal to the one before.
+
+            // Expected is always the last number we saw plus one
+            self.expected = num.saturating_add(1);
+
+            // There are two other cases not covered here:
+            // - Duplicates, in which case, num is less than expected,
+            //   so we fall through and do nothing.
+            //
+            // - Consecutive, in which case, num is equal to expected,
+            //   so we fall through because there's nothing to do.
+            if num > expected {
+                // If num is greater than expected, then that means
+                // there are missing segments.
+                // That missing segment will be `expected..=num - 1`.
+                //
+                // For example:
+                // - `num = 2, expected = 1`: yields `1..=1`
+                // - `num = 5, expected = 3`: yields `3..=4`
+                return Some(RangeInclusive {
+                    start: expected,
+                    last: num - 1,
+                });
             }
         }
         None

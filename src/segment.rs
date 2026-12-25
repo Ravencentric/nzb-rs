@@ -99,6 +99,8 @@ impl<'a> Gaps<'a> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         let last = self.0.last().expect("segments should be non-empty");
+        // fast path: if the last number is greater than the length,
+        // then there are definitely gaps.
         if u64::from(last.number()) > self.0.len() as u64 {
             return false;
         }
@@ -108,7 +110,26 @@ impl<'a> Gaps<'a> {
     /// Total number of missing segment numbers in `1..=last().number()`.
     #[must_use]
     pub fn total(&self) -> u32 {
-        self.iter().map(|r| r.last - r.start + 1).sum()
+        // This used to be a single line method:
+        // self.iter().map(|r| r.last - r.start + 1).sum()
+        //
+        // But for some reason the above did not get optimized by the compiler
+        // to be equivalent to a hand written loop (which is faster here).
+
+        // Imagine: `segments = [2, 2, 5, 6]` (missing `1` and `3..=4`, total = 3):
+        let mut total = 0u32;
+        let mut expected = 1u32; // segment numbers are 1-based, so we expect 1 first
+        for seg in self.0 {
+            let num = seg.number();
+            if num > expected {
+                // - `num = 2, expected = 1`: missed `1` (`2 - 1 = 1`)
+                // - `num = 5, expected = 3`: missed `3, 4` (`5 - 3 = 2`)
+                total += num - expected;
+            }
+            // Expected is always the last number we saw plus 1.
+            expected = num.saturating_add(1);
+        }
+        total
     }
 }
 
@@ -216,6 +237,7 @@ pub struct Segments<'a>(&'a [Segment]);
 impl<'a> Segments<'a> {
     pub(crate) fn new(segments: &'a [Segment]) -> Self {
         debug_assert!(!segments.is_empty());
+        debug_assert!(segments.is_sorted_by_key(Segment::number));
         Self(segments)
     }
 
