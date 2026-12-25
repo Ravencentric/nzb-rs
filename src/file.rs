@@ -11,7 +11,7 @@ use crate::subject;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FileCache {
     size: u64,
-    path: Option<(usize, usize)>,
+    path: Option<subject::PathSpan>,
     filenum: Option<(u32, u32)>,
 }
 
@@ -22,6 +22,7 @@ struct FileCache {
 #[derive(Copy, Clone)]
 pub struct FilePath<'a> {
     path: &'a str,
+    name: usize,
 }
 
 impl<'a> FilePath<'a> {
@@ -34,13 +35,23 @@ impl<'a> FilePath<'a> {
     /// Directory prefix before the final path separator, if any.
     #[must_use]
     pub fn parent(&self) -> Option<&'a str> {
-        subject::file_parent(self.path)
+        if self.name == 0 {
+            return None;
+        }
+        let dir = self.path[..self.name - 1].trim_end_matches(['/', '\\']);
+        if dir.is_empty() {
+            // Only leading separators preceded the filename (e.g. `"/movie.mkv"` or `"///movie.mkv"`),
+            // so return the root separator itself (`"/"` or `r"\"`) instead of an empty string.
+            Some(&self.path[..1])
+        } else {
+            Some(dir)
+        }
     }
 
     /// Final file name component (with its extension), without any directory prefix.
     #[must_use]
     pub fn name(&self) -> &'a str {
-        subject::file_name(self.path)
+        &self.path[self.name..]
     }
 
     /// Final file name component without its extension.
@@ -337,8 +348,9 @@ impl File {
     /// File path extracted from the subject, if a valid filename could be identified.
     #[must_use]
     pub fn path(&self) -> Option<FilePath<'_>> {
-        self.cache.path.map(|(start, end)| FilePath {
-            path: &self.subject[start..end],
+        self.cache.path.map(|span| FilePath {
+            path: &self.subject[span.start..span.end.get()],
+            name: span.name,
         })
     }
 
@@ -492,6 +504,10 @@ mod tests {
         let rooted = File::new("p", ts, r#"[1/1] - "/movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(rooted.path().unwrap().parent(), Some("/"));
         assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
+
+        let multi_root = File::new("p", ts, r#"[1/1] - "///movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        assert_eq!(multi_root.path().unwrap().parent(), Some("/"));
+        assert_eq!(multi_root.path().unwrap().name(), "movie.mkv");
 
         let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
