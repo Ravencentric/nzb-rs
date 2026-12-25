@@ -412,7 +412,8 @@ fn test_one_rar_file() {
     let nzb = Nzb::from_file(file).unwrap();
 
     assert!(nzb.files().iter().any(File::is_rar));
-    assert!(!nzb.files().is_rar());
+    // Exact 50/50 byte split (106,895 B .r01 vs 106,895 B .mkv) meets the >= 50% threshold.
+    assert!(nzb.files().is_rar());
     assert!(nzb.par2().is_empty());
 }
 
