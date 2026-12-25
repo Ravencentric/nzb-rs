@@ -15,6 +15,7 @@ use crate::{File, Segment};
 /// are skipped rather than causing a hard error.
 pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
     let mut files = Vec::new();
+    let mut groups = Vec::new();
 
     for (index, node) in nzb
         .root_element()
@@ -42,7 +43,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             index,
         })?;
 
-        let mut groups = Vec::new();
+        groups.clear();
         let mut segments = Vec::new();
 
         for child in node.children() {
@@ -83,10 +84,11 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             }
         }
 
-        let file = File::new(poster, posted_at, subject, groups, segments).map_err(|err| match err {
-            FileError::MissingGroups => NzbParseError::MissingGroups { index },
-            FileError::MissingSegments => NzbParseError::MissingSegments { index },
-        })?;
+        let file =
+            File::new(poster, posted_at, subject, groups.iter().copied(), segments).map_err(|err| match err {
+                FileError::MissingGroups => NzbParseError::MissingGroups { index },
+                FileError::MissingSegments => NzbParseError::MissingSegments { index },
+            })?;
         files.push(file);
     }
 
@@ -148,6 +150,46 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, NzbParseError::MissingGroups { index: 0 });
+    }
+
+    #[test]
+    fn test_groups_cleared_between_files() {
+        let files = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;a.mkv&quot;">
+                    <groups><group>alt.binaries.a</group></groups>
+                    <segments><segment bytes="100" number="1">id1@example</segment></segments>
+                </file>
+                <file poster="poster" date="1071674882" subject="&quot;b.mkv&quot;">
+                    <groups><group>alt.binaries.b</group></groups>
+                    <segments><segment bytes="100" number="1">id2@example</segment></segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(files[0].groups(), ["alt.binaries.a"]);
+        assert_eq!(files[1].groups(), ["alt.binaries.b"]);
+
+        let err = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;a.mkv&quot;">
+                    <groups><group>alt.binaries.a</group></groups>
+                    <segments><segment bytes="100" number="1">id1@example</segment></segments>
+                </file>
+                <file poster="poster" date="1071674882" subject="&quot;b.mkv&quot;">
+                    <groups></groups>
+                    <segments><segment bytes="100" number="1">id2@example</segment></segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap_err();
+
+        assert_eq!(err, NzbParseError::MissingGroups { index: 1 });
     }
 
     #[test]
