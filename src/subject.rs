@@ -315,6 +315,11 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
 
     // First, the patterns that are certainly obfuscated:
 
+    // /some/thing/abc.xyz.a4c567edbcbf27.BLA is certainly obfuscated
+    if filestem_bytes.starts_with(b"abc.xyz") {
+        return true;
+    }
+
     // 32-character hex strings, e.g.
     // ...blabla.H.264/b082fa0beaa644d3aa01045d5b8d0b36.mkv is certainly obfuscated
     if length == 32 && filestem_bytes.iter().all(u8::is_ascii_hexdigit) {
@@ -328,13 +333,8 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
     }
 
     // "[BlaBla] something [More] something 5937bc5e32146e.bef89a622e4a23f07b0d3757ad5e8a.a02b264e [Brrr]"
-    // So: square brackets plus 30+ hex digit
-    if has_30_consecutive_hexdigits(filestem) && has_two_bracketed_words(filestem) {
-        return true;
-    }
-
-    // /some/thing/abc.xyz.a4c567edbcbf27.BLA is certainly obfuscated
-    if filestem_bytes.starts_with(b"abc.xyz") {
+    // So: square brackets plus 30+ hex digits (at least 35 bytes: `[<30 hex>][<1 char>]`)
+    if length >= 35 && has_two_bracketed_words(filestem) && has_30_consecutive_hexdigits(filestem) {
         return true;
     }
 
@@ -346,15 +346,30 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
     let mut lowerchars: usize = 0;
     let mut spacesdots: usize = 0;
 
-    for ch in filestem.chars() {
-        if ch.is_ascii_digit() {
-            decimals += 1;
-        } else if ch.is_uppercase() {
-            upperchars += 1;
-        } else if ch.is_lowercase() {
-            lowerchars += 1;
-        } else if ch == ' ' || ch == '.' || ch == '_' {
-            spacesdots += 1;
+    // Avoid UTF-8 decoding and Unicode case table lookups on the common ASCII fast path.
+    if filestem.is_ascii() {
+        for &b in filestem_bytes {
+            if b.is_ascii_digit() {
+                decimals += 1;
+            } else if b.is_ascii_uppercase() {
+                upperchars += 1;
+            } else if b.is_ascii_lowercase() {
+                lowerchars += 1;
+            } else if matches!(b, b' ' | b'.' | b'_') {
+                spacesdots += 1;
+            }
+        }
+    } else {
+        for ch in filestem.chars() {
+            if ch.is_ascii_digit() {
+                decimals += 1;
+            } else if ch.is_uppercase() {
+                upperchars += 1;
+            } else if ch.is_lowercase() {
+                lowerchars += 1;
+            } else if ch == ' ' || ch == '.' || ch == '_' {
+                spacesdots += 1;
+            }
         }
     }
 
@@ -373,10 +388,10 @@ pub(crate) fn is_obfuscated(filestem: &str) -> bool {
         return false;
     }
 
-    // Example: "Catullus", starts with a capital, and most letters are lower case
-    if filestem.chars().next().is_some_and(char::is_uppercase)
-        && lowerchars > 2
-        && (upperchars as f64) / (lowerchars as f64) <= 0.25
+    // Example: "Catullus", starts with a capital, and most letters are lower case (upper / lower <= 0.25)
+    if lowerchars > 2
+        && upperchars.saturating_mul(4) <= lowerchars
+        && filestem.chars().next().is_some_and(char::is_uppercase)
     {
         return false;
     }
@@ -751,6 +766,8 @@ mod tests {
     #[case("abc.xyz.iso")] // lazy brother
     #[case("0675e29e9abfd2.f7d069dab0b853283cc1b069a25f82.6547")]
     #[case("[BlaBla] something [More] something b2.bef89a622e4a23f07b0d3757ad5e8a.a0 [Brrr]")]
+    #[case("[0123456789abcdef0123456789abcd][a].mkv")] // exact 35-byte minimum for 30 hex + 2 bracketed words
+    #[case("ÜÄÖÉÈ.mkv")] // non-ASCII all-caps
     fn test_sabnzbd_is_obfuscated_true(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(is_obfuscated(filestem));
@@ -772,6 +789,8 @@ mod tests {
     #[case("this_that_there_here.avi")]
     #[case("Lorem Ipsum.avi")]
     #[case("Lorem Ipsum")] // no ext
+    #[case("Été_2024_Épisode.mkv")] // non-ASCII clear name
+    #[case("Überhaupt.mkv")] // non-ASCII starts with uppercase, mostly lowercase
     fn test_sabnzbd_is_obfuscated_false(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(!is_obfuscated(filestem));
