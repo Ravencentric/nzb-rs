@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::num::NonZeroUsize;
 
 use jiff::Timestamp;
 
@@ -23,6 +24,7 @@ struct FileCache {
 pub struct FilePath<'a> {
     path: &'a str,
     name: usize,
+    ext: Option<NonZeroUsize>,
 }
 
 impl<'a> FilePath<'a> {
@@ -57,13 +59,16 @@ impl<'a> FilePath<'a> {
     /// Final file name component without its extension.
     #[must_use]
     pub fn stem(&self) -> &'a str {
-        subject::file_stem(self.name())
+        match self.ext {
+            Some(ext) => &self.path[self.name..ext.get() - 1],
+            None => self.name(),
+        }
     }
 
     /// Extension of the final file name component (without the leading dot), if any.
     #[must_use]
     pub fn extension(&self) -> Option<&'a str> {
-        subject::file_extension(self.name())
+        self.ext.map(|ext| &self.path[ext.get()..])
     }
 
     /// Returns [`true`] if the final file name component has the specified extension.
@@ -71,7 +76,8 @@ impl<'a> FilePath<'a> {
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        subject::has_extension(self.name(), ext.as_ref())
+        self.extension()
+            .is_some_and(|file_ext| subject::ext_matches(file_ext, ext.as_ref()))
     }
 
     /// Returns [`true`] if the path is absolute on Unix or Windows
@@ -351,6 +357,7 @@ impl File {
         self.cache.path.map(|span| FilePath {
             path: &self.subject[span.start..span.end.get()],
             name: span.name,
+            ext: span.ext,
         })
     }
 
@@ -365,13 +372,17 @@ impl File {
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
     #[must_use]
     pub fn is_par2(&self) -> bool {
-        self.path().is_some_and(|path| subject::is_par2(path.name()))
+        self.path()
+            .and_then(|path| path.extension())
+            .is_some_and(subject::is_par2_ext)
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.path().is_some_and(|path| subject::is_rar(path.name()))
+        self.path()
+            .and_then(|path| path.extension())
+            .is_some_and(subject::is_rar_ext)
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
@@ -511,6 +522,13 @@ mod tests {
 
         let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
+
+        let dotfile = File::new("p", ts, r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let dotpath = dotfile.path().unwrap();
+        assert_eq!(dotpath.parent(), Some("dir"));
+        assert_eq!(dotpath.name(), ".hidden");
+        assert_eq!(dotpath.stem(), ".hidden");
+        assert_eq!(dotpath.extension(), None);
 
         let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
         assert_eq!(dir_only.path(), None);
