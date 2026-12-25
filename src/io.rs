@@ -12,11 +12,34 @@ const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 const MAX_INPUT_SIZE: usize = 512 * 1024 * 1024;
 
 #[cfg(feature = "gzip")]
+fn ungzip_capacity_hint(bytes: &[u8], limit: usize) -> usize {
+    const MIN_GZIP_LEN: usize = 18;
+    const MAX_PREALLOC_RATIO: usize = 64;
+    const MAX_PREALLOC_BYTES: usize = 32 * 1024 * 1024;
+
+    if bytes.len() < MIN_GZIP_LEN {
+        return bytes.len().min(limit).saturating_add(1);
+    }
+
+    // A gzip trailer ends with a 4-byte little-endian uncompressed size (mod 2^32).
+    // Bound the hint so a spoofed trailer on untrusted input cannot trigger a huge upfront allocation.
+    let isize_hint = bytes
+        .last_chunk::<4>()
+        .map_or(0, |tail| u32::from_le_bytes(*tail) as usize);
+
+    let ratio_cap = bytes.len().saturating_mul(MAX_PREALLOC_RATIO);
+    let size_cap = MAX_PREALLOC_BYTES.max(bytes.len());
+    let cap = ratio_cap.min(size_cap).min(limit);
+
+    // `+ 1` leaves room for `read_to_end`'s final EOF check without reallocating.
+    isize_hint.max(bytes.len()).min(cap).saturating_add(1)
+}
+
+#[cfg(feature = "gzip")]
 fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
     // Read at most `limit + 1` bytes so we can detect overflow without decompressing the rest.
     let mut decoder = MultiGzDecoder::new(bytes).take((limit as u64).saturating_add(1));
-    // `+ 1` leaves room for `read_to_end`'s final EOF check without reallocating.
-    let mut decompressed = Vec::with_capacity(bytes.len().min(limit).saturating_add(1));
+    let mut decompressed = Vec::with_capacity(ungzip_capacity_hint(bytes, limit));
     decoder
         .read_to_end(&mut decompressed)
         .map_err(NzbFromBytesError::Gzip)?;
@@ -140,5 +163,26 @@ mod tests {
         let too_small = xml.len() - 1;
         let err = ungzip(&compressed, too_small).unwrap_err();
         assert!(matches!(err, NzbFromBytesError::SizeLimit { limit } if limit == too_small));
+    }
+
+    #[cfg(feature = "gzip")]
+    #[rstest::rstest]
+    #[case::normal_trailer(100, Some(2_000), MAX_INPUT_SIZE, 2_001)]
+    #[case::small_trailer_uses_input_len(100, Some(10), MAX_INPUT_SIZE, 101)]
+    #[case::truncated_ignores_trailer(10, None, MAX_INPUT_SIZE, 11)]
+    #[case::spoofed_small_input_capped_by_ratio(20, Some(u32::MAX), MAX_INPUT_SIZE, 20 * 64 + 1)]
+    #[case::spoofed_medium_input_capped_by_max_prealloc(1024 * 1024, Some(u32::MAX), MAX_INPUT_SIZE, 32 * 1024 * 1024 + 1)]
+    #[case::respects_small_limit(100, Some(2_000), 500, 501)]
+    fn test_ungzip_capacity_hint(
+        #[case] len: usize,
+        #[case] trailer_isize: Option<u32>,
+        #[case] limit: usize,
+        #[case] expected: usize,
+    ) {
+        let mut bytes = vec![0u8; len];
+        if let Some(isize_val) = trailer_isize {
+            bytes[len - 4..].copy_from_slice(&isize_val.to_le_bytes());
+        }
+        assert_eq!(ungzip_capacity_hint(&bytes, limit), expected);
     }
 }
