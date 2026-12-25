@@ -14,8 +14,12 @@ use crate::{File, Segment};
 /// Segments missing required attributes (`bytes`, `number`) or message IDs
 /// are skipped rather than causing a hard error.
 pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
+    // Cap carried-over capacity at ~128 KiB (4096 * 32 B) to limit overshoot on large-to-small transitions.
+    const MAX_PREALLOC_SEGMENTS: usize = 4096;
+
     let mut files = Vec::new();
     let mut groups = Vec::new();
+    let mut seg_cap = 0usize;
 
     for (index, node) in nzb
         .root_element()
@@ -44,7 +48,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
         })?;
 
         groups.clear();
-        let mut segments = Vec::new();
+        let mut segments = Vec::with_capacity(seg_cap);
 
         for child in node.children() {
             match child.tag_name().name() {
@@ -84,6 +88,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
             }
         }
 
+        seg_cap = segments.len().min(MAX_PREALLOC_SEGMENTS);
         let file =
             File::new(poster, posted_at, subject, groups.iter().copied(), segments).map_err(|err| match err {
                 FileError::MissingGroups => NzbParseError::MissingGroups { index },
