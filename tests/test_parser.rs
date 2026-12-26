@@ -1,15 +1,14 @@
 mod common;
 
-use std::path::PathBuf;
-
-use nzb_rs::{File, Nzb, Segment, Timestamp};
+use common::Fixture;
+use nzb_rs::{File, Segment, Timestamp};
 use rstest::rstest;
 
 #[rstest]
-#[case::plain(common::fixture("spec_example.nzb"))]
-#[cfg_attr(feature = "gzip", case::gzip(common::fixture("spec_example.nzb.gz")))]
-fn test_spec_example(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::from_file(nzb_file).unwrap();
+#[case::plain("spec_example.nzb")]
+#[cfg_attr(feature = "gzip", case::gzip("spec_example.nzb.gz"))]
+fn test_spec_example(#[case] name: &str) {
+    let nzb = Fixture::new(name).parse();
     assert_eq!(nzb.meta().title(), Some("Your File!"));
     assert_eq!(nzb.meta().passwords(), ["secret"]);
     assert_eq!(nzb.meta().tags(), ["HD"]);
@@ -31,10 +30,7 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
     assert!(nzb.files().has_extension(".R01"));
     assert!(!nzb.files().has_extension("..r01"));
 
-    assert_eq!(
-        nzb.files().primary().posted_at(),
-        Timestamp::from_second(1_071_674_882).unwrap()
-    );
+    assert_eq!(nzb.files().primary().posted_at(), Timestamp::constant(1_071_674_882, 0));
     assert_eq!(nzb.size(), 106_895);
     assert_eq!(nzb.files().size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
@@ -50,10 +46,10 @@ fn test_spec_example(#[case] nzb_file: PathBuf) {
 }
 
 #[rstest]
-#[case::plain(common::fixture("big_buck_bunny.nzb"))]
-#[cfg_attr(feature = "gzip", case::gzip(common::fixture("big_buck_bunny.nzb.gz")))]
-fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::from_file(nzb_file).unwrap();
+#[case::plain("big_buck_bunny.nzb")]
+#[cfg_attr(feature = "gzip", case::gzip("big_buck_bunny.nzb.gz"))]
+fn test_big_buck_bunny(#[case] name: &str) {
+    let nzb = Fixture::new(name).parse();
     assert!(nzb.meta().is_empty());
 
     assert_eq!(nzb.entries().len(), 5);
@@ -76,10 +72,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
     assert!(nzb.files().has_extension(".MKv"));
     assert!(!nzb.files().has_extension("..MKv"));
     assert!(!nzb.files().has_extension("par2"));
-    assert_eq!(
-        nzb.files().primary().posted_at(),
-        Timestamp::from_second(1_706_440_708).unwrap()
-    );
+    assert_eq!(nzb.files().primary().posted_at(), Timestamp::constant(1_706_440_708, 0));
 
     assert_eq!(
         nzb.entries().iter().map(File::subject).collect::<Vec<_>>(),
@@ -130,7 +123,7 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
         nzb.files().primary(),
         &File::new(
             "John <nzb@nowhere.example>",
-            Timestamp::from_second(1_706_440_708).unwrap(),
+            Timestamp::constant(1_706_440_708, 0),
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             ["alt.binaries.boneless"],
             [
@@ -165,10 +158,10 @@ fn test_big_buck_bunny(#[case] nzb_file: PathBuf) {
 }
 
 #[rstest]
-#[case::plain(common::fixture("valid_nzb_with_bad_segments.nzb"))]
-#[cfg_attr(feature = "gzip", case::gzip(common::fixture("valid_nzb_with_bad_segments.nzb.gz")))]
-fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
-    let nzb = Nzb::from_file(nzb_file).unwrap();
+#[case::plain("valid_nzb_with_bad_segments.nzb")]
+#[cfg_attr(feature = "gzip", case::gzip("valid_nzb_with_bad_segments.nzb.gz"))]
+fn test_valid_nzb_with_bad_segments(#[case] name: &str) {
+    let nzb = Fixture::new(name).parse();
 
     // Same release as `big_buck_bunny` with segments 11-13 malformed and skipped.
     assert_eq!(nzb.entries().len(), 5);
@@ -193,7 +186,7 @@ fn test_valid_nzb_with_bad_segments(#[case] nzb_file: PathBuf) {
 
 #[test]
 fn test_bad_subject() {
-    let nzb = Nzb::from_file(common::fixture("bad_subject.nzb")).unwrap();
+    let nzb = Fixture::new("bad_subject.nzb").parse();
 
     assert_eq!(nzb.files().primary().path(), None);
     assert!(!nzb.files().primary().is_par2());
@@ -205,7 +198,7 @@ fn test_bad_subject() {
 
 #[test]
 fn test_non_standard_meta() {
-    let nzb = Nzb::from_file(common::fixture("non_standard_meta.nzb")).unwrap();
+    let nzb = Fixture::new("non_standard_meta.nzb").parse();
 
     assert_eq!(nzb.meta().title(), None);
     assert_eq!(nzb.meta().category(), None);
@@ -222,13 +215,13 @@ fn test_non_standard_meta() {
 #[case::empty_head("no_meta.nzb")]
 #[case::no_head("nzb_with_no_head.nzb")]
 fn test_empty_meta(#[case] name: &str) {
-    let nzb = Nzb::from_file(common::fixture(name)).unwrap();
+    let nzb = Fixture::new(name).parse();
     assert!(nzb.meta().is_empty());
 }
 
 #[test]
 fn test_single_meta() {
-    let nzb = Nzb::from_file(common::fixture("single_meta.nzb")).unwrap();
+    let nzb = Fixture::new("single_meta.nzb").parse();
 
     assert_eq!(nzb.meta().title(), Some("title"));
     assert_eq!(nzb.meta().category(), None);
@@ -240,7 +233,7 @@ fn test_single_meta() {
 #[case::exact_half_split("one_rar_file.nzb")]
 #[case::all_rar("multi_rar.nzb")]
 fn test_rar_detection(#[case] name: &str) {
-    let nzb = Nzb::from_file(common::fixture(name)).unwrap();
+    let nzb = Fixture::new(name).parse();
 
     assert!(nzb.files().iter().any(File::is_rar));
     assert!(nzb.files().is_rar());
