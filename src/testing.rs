@@ -7,10 +7,6 @@ use crate::{File, Meta, Nzb, Segment};
 
 pub const TIMESTAMP: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
-pub fn segment(number: u32) -> Segment {
-    Segment::new(number, 100, format!("id{number}@example")).unwrap()
-}
-
 pub fn segments(numbers: impl IntoIterator<Item = u32>) -> Vec<Segment> {
     numbers
         .into_iter()

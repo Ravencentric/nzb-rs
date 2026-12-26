@@ -395,12 +395,12 @@ impl File {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{TIMESTAMP, TestFile, segment};
+    use crate::testing::{TIMESTAMP, TestFile, segments};
 
     #[test]
     fn test_file_validation_and_normalization() {
         assert_eq!(
-            File::new("poster", TIMESTAMP, "sub", ["   ", ""], [segment(1)]),
+            File::new("poster", TIMESTAMP, "sub", ["   ", ""], segments([1])),
             Err(FileError::MissingGroups)
         );
         assert_eq!(
@@ -413,7 +413,7 @@ mod tests {
             TIMESTAMP,
             "",
             [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
-            [segment(2), segment(1)],
+            segments([2, 1]),
         )
         .unwrap();
 
