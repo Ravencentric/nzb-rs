@@ -380,17 +380,46 @@ mod tests {
         assert_eq!(view.into_iter().count(), 4);
     }
 
+    struct ExpectedGaps<'a> {
+        ranges: &'a [(u32, u32)],
+        total: u32,
+        display: &'a str,
+    }
+
     #[rstest]
-    #[case::complete_with_duplicates(&[1, 2, 2, 3], &[], 0, "")]
-    #[case::missing_start_and_middle(&[3, 4, 7], &[(1, 2), (5, 6)], 4, "1-2, 5-6")]
-    #[case::duplicate_masked_gap(&[1, 2, 2, 4], &[(3, 3)], 1, "3")]
-    #[case::adversarial_u32_max(&[u32::MAX, u32::MAX], &[(1, u32::MAX - 1)], u32::MAX - 1, "1-4294967294")]
-    fn test_gaps(
-        #[case] numbers: &[u32],
-        #[case] expected_ranges: &[(u32, u32)],
-        #[case] expected_total: u32,
-        #[case] expected_display: &str,
-    ) {
+    #[case::complete_with_duplicates(
+        &[1, 2, 2, 3],
+        ExpectedGaps {
+            ranges: &[],
+            total: 0,
+            display: "",
+        }
+    )]
+    #[case::missing_start_and_middle(
+        &[3, 4, 7],
+        ExpectedGaps {
+            ranges: &[(1, 2), (5, 6)],
+            total: 4,
+            display: "1-2, 5-6",
+        }
+    )]
+    #[case::duplicate_masked_gap(
+        &[1, 2, 2, 4],
+        ExpectedGaps {
+            ranges: &[(3, 3)],
+            total: 1,
+            display: "3",
+        }
+    )]
+    #[case::adversarial_u32_max(
+        &[u32::MAX, u32::MAX],
+        ExpectedGaps {
+            ranges: &[(1, u32::MAX - 1)],
+            total: u32::MAX - 1,
+            display: "1-4294967294",
+        }
+    )]
+    fn test_gaps(#[case] numbers: &[u32], #[case] expected: ExpectedGaps<'_>) {
         let segs: Vec<Segment> = numbers
             .iter()
             .enumerate()
@@ -398,17 +427,18 @@ mod tests {
             .collect();
         let gaps = Segments::new(&segs).gaps();
 
-        assert_eq!(gaps.is_empty(), expected_ranges.is_empty());
-        assert_eq!(gaps.total(), expected_total);
-        assert_eq!(gaps.to_string(), expected_display);
+        assert_eq!(gaps.is_empty(), expected.ranges.is_empty());
+        assert_eq!(gaps.total(), expected.total);
+        assert_eq!(gaps.to_string(), expected.display);
 
-        let expected: Vec<RangeInclusive<u32>> = expected_ranges
+        let expected_ranges: Vec<RangeInclusive<u32>> = expected
+            .ranges
             .iter()
             .map(|&(start, last)| RangeInclusive::from(start..=last))
             .collect();
-        assert_eq!(gaps.iter().collect::<Vec<_>>(), expected);
-        assert_eq!(gaps.into_iter().collect::<Vec<_>>(), expected);
-        assert_eq!((&gaps).into_iter().collect::<Vec<_>>(), expected);
+        assert_eq!(gaps.iter().collect::<Vec<_>>(), expected_ranges);
+        assert_eq!(gaps.into_iter().collect::<Vec<_>>(), expected_ranges);
+        assert_eq!((&gaps).into_iter().collect::<Vec<_>>(), expected_ranges);
     }
 
     #[test]

@@ -169,23 +169,56 @@ mod tests {
     }
 
     #[cfg(feature = "gzip")]
+    struct CapacityHintCase {
+        len: usize,
+        trailer_isize: Option<u32>,
+        limit: usize,
+        expected: usize,
+    }
+
+    #[cfg(feature = "gzip")]
     #[rstest]
-    #[case::normal_trailer(100, Some(2_000), MAX_INPUT_SIZE, 2_001)]
-    #[case::small_trailer_uses_input_len(100, Some(10), MAX_INPUT_SIZE, 101)]
-    #[case::truncated_ignores_trailer(10, None, MAX_INPUT_SIZE, 11)]
-    #[case::spoofed_small_input_capped_by_ratio(20, Some(u32::MAX), MAX_INPUT_SIZE, 20 * 64 + 1)]
-    #[case::spoofed_medium_input_capped_by_max_prealloc(1024 * 1024, Some(u32::MAX), MAX_INPUT_SIZE, 32 * 1024 * 1024 + 1)]
-    #[case::respects_small_limit(100, Some(2_000), 500, 501)]
-    fn test_ungzip_capacity_hint(
-        #[case] len: usize,
-        #[case] trailer_isize: Option<u32>,
-        #[case] limit: usize,
-        #[case] expected: usize,
-    ) {
-        let mut bytes = vec![0u8; len];
-        if let Some(isize_val) = trailer_isize {
-            bytes[len - 4..].copy_from_slice(&isize_val.to_le_bytes());
+    #[case::normal_trailer(CapacityHintCase {
+        len: 100,
+        trailer_isize: Some(2_000),
+        limit: MAX_INPUT_SIZE,
+        expected: 2_001,
+    })]
+    #[case::small_trailer_uses_input_len(CapacityHintCase {
+        len: 100,
+        trailer_isize: Some(10),
+        limit: MAX_INPUT_SIZE,
+        expected: 101,
+    })]
+    #[case::truncated_ignores_trailer(CapacityHintCase {
+        len: 10,
+        trailer_isize: None,
+        limit: MAX_INPUT_SIZE,
+        expected: 11,
+    })]
+    #[case::spoofed_small_input_capped_by_ratio(CapacityHintCase {
+        len: 20,
+        trailer_isize: Some(u32::MAX),
+        limit: MAX_INPUT_SIZE,
+        expected: 20 * 64 + 1,
+    })]
+    #[case::spoofed_medium_input_capped_by_max_prealloc(CapacityHintCase {
+        len: 1024 * 1024,
+        trailer_isize: Some(u32::MAX),
+        limit: MAX_INPUT_SIZE,
+        expected: 32 * 1024 * 1024 + 1,
+    })]
+    #[case::respects_small_limit(CapacityHintCase {
+        len: 100,
+        trailer_isize: Some(2_000),
+        limit: 500,
+        expected: 501,
+    })]
+    fn test_ungzip_capacity_hint(#[case] case: CapacityHintCase) {
+        let mut bytes = vec![0u8; case.len];
+        if let Some(isize_val) = case.trailer_isize {
+            bytes[case.len - 4..].copy_from_slice(&isize_val.to_le_bytes());
         }
-        assert_eq!(ungzip_capacity_hint(&bytes, limit), expected);
+        assert_eq!(ungzip_capacity_hint(&bytes, case.limit), case.expected);
     }
 }

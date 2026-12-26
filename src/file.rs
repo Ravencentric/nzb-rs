@@ -453,40 +453,91 @@ mod tests {
         assert_eq!(file.is_obfuscated(), expected_obfuscated);
     }
 
+    #[derive(Debug, PartialEq, Eq)]
+    struct PathParts<'a> {
+        parent: Option<&'a str>,
+        name: &'a str,
+        stem: &'a str,
+        extension: Option<&'a str>,
+    }
+
     #[rstest]
-    #[case::flat("movie.mkv", None, "movie.mkv", "movie", Some("mkv"))]
+    #[case::flat(
+        "movie.mkv",
+        PathParts {
+            parent: None,
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
     #[case::nested_with_brackets(
         "Season 1/[04/25] - Song (1/2).flac",
-        Some("Season 1"),
-        "[04/25] - Song (1/2).flac",
-        "[04/25] - Song (1/2)",
-        Some("flac")
+        PathParts {
+            parent: Some("Season 1"),
+            name: "[04/25] - Song (1/2).flac",
+            stem: "[04/25] - Song (1/2)",
+            extension: Some("flac"),
+        }
     )]
     #[case::windows_path(
         r"C:\Users\bob\Great Distro (2020).iso",
-        Some(r"C:\Users\bob"),
-        "Great Distro (2020).iso",
-        "Great Distro (2020)",
-        Some("iso")
+        PathParts {
+            parent: Some(r"C:\Users\bob"),
+            name: "Great Distro (2020).iso",
+            stem: "Great Distro (2020)",
+            extension: Some("iso"),
+        }
     )]
-    #[case::unix_root("/movie.mkv", Some("/"), "movie.mkv", "movie", Some("mkv"))]
-    #[case::repeated_root_slashes("///movie.mkv", Some("/"), "movie.mkv", "movie", Some("mkv"))]
-    #[case::repeated_inner_slashes("a/b//movie.mkv", Some("a/b"), "movie.mkv", "movie", Some("mkv"))]
-    #[case::dotfile_in_dir("dir/.hidden", Some("dir"), ".hidden", ".hidden", None)]
-    fn test_file_path_components(
-        #[case] raw_path: &str,
-        #[case] expected_parent: Option<&str>,
-        #[case] expected_name: &str,
-        #[case] expected_stem: &str,
-        #[case] expected_ext: Option<&str>,
-    ) {
+    #[case::unix_root(
+        "/movie.mkv",
+        PathParts {
+            parent: Some("/"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::repeated_root_slashes(
+        "///movie.mkv",
+        PathParts {
+            parent: Some("/"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::repeated_inner_slashes(
+        "a/b//movie.mkv",
+        PathParts {
+            parent: Some("a/b"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::dotfile_in_dir(
+        "dir/.hidden",
+        PathParts {
+            parent: Some("dir"),
+            name: ".hidden",
+            stem: ".hidden",
+            extension: None,
+        }
+    )]
+    fn test_file_path_components(#[case] raw_path: &str, #[case] expected: PathParts<'_>) {
         let file = file_with_subject(&format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#));
         let path = file.path().unwrap();
         assert_eq!(path.as_str(), raw_path);
-        assert_eq!(path.parent(), expected_parent);
-        assert_eq!(path.name(), expected_name);
-        assert_eq!(path.stem(), expected_stem);
-        assert_eq!(path.extension(), expected_ext);
+        assert_eq!(
+            PathParts {
+                parent: path.parent(),
+                name: path.name(),
+                stem: path.stem(),
+                extension: path.extension(),
+            },
+            expected
+        );
     }
 
     #[test]
