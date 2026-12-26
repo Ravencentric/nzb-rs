@@ -277,19 +277,19 @@ mod tests {
             [
                 TestFile::new(r#"[1/5] - "a.mkv""#)
                     .poster("z-poster")
-                    .groups(&["g.b", "g.a"])
+                    .groups(["g.b", "g.a"])
                     .build(),
                 TestFile::new(r#"[2/5] - "b.mkv""#)
                     .poster("a-poster")
-                    .groups(&["g.c", "g.a"])
+                    .groups(["g.c", "g.a"])
                     .build(),
                 TestFile::new(r#"[3/5] - "c.mkv""#)
                     .poster("z-poster")
-                    .groups(&["g.b", "g.a"])
+                    .groups(["g.b", "g.a"])
                     .build(),
                 TestFile::new(r#"[4/5] - "d.mkv""#)
                     .poster("z-poster")
-                    .groups(&["g.b", "g.a"])
+                    .groups(["g.b", "g.a"])
                     .build(),
                 TestFile::new(r#"[5/5] - "e.mkv""#)
                     .poster("m-poster")

@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use jiff::Timestamp;
 
 use crate::{File, Segment};
@@ -10,44 +8,43 @@ pub fn segment(number: u32) -> Segment {
     Segment::new(number, 100, format!("id{number}@example")).unwrap()
 }
 
-pub struct TestFile<'a> {
-    poster: &'a str,
-    subject: Cow<'a, str>,
-    groups: Vec<&'a str>,
+pub struct TestFile {
+    poster: String,
+    subject: String,
+    groups: Vec<String>,
     size: u32,
 }
 
-impl<'a> TestFile<'a> {
-    pub fn new(subject: &'a str) -> Self {
+impl TestFile {
+    pub fn new(subject: impl Into<String>) -> Self {
         Self {
-            poster: "poster",
-            subject: Cow::Borrowed(subject),
-            groups: vec!["g"],
+            poster: String::from("poster"),
+            subject: subject.into(),
+            groups: vec![String::from("g")],
             size: 100,
         }
     }
 
-    pub fn with_path(raw_path: &str) -> Self {
-        Self {
-            poster: "poster",
-            subject: Cow::Owned(format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#)),
-            groups: vec!["g"],
-            size: 100,
-        }
+    pub fn with_path(raw_path: impl AsRef<str>) -> Self {
+        Self::new(format!(r#"[1/1] - "{}" yEnc (1/1) 100"#, raw_path.as_ref()))
     }
 
-    pub fn poster(mut self, poster: &'a str) -> Self {
-        self.poster = poster;
+    pub fn poster(mut self, poster: impl Into<String>) -> Self {
+        self.poster = poster.into();
         self
     }
 
-    pub fn group(mut self, group: &'a str) -> Self {
-        self.groups = vec![group];
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.groups = vec![group.into()];
         self
     }
 
-    pub fn groups(mut self, groups: &[&'a str]) -> Self {
-        self.groups = groups.to_vec();
+    pub fn groups<I, S>(mut self, groups: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.groups = groups.into_iter().map(Into::into).collect();
         self
     }
 
@@ -58,6 +55,6 @@ impl<'a> TestFile<'a> {
 
     pub fn build(self) -> File {
         let seg = Segment::new(1, self.size, "id@example").unwrap();
-        File::new(self.poster, TIMESTAMP, self.subject.as_ref(), self.groups, [seg]).unwrap()
+        File::new(self.poster, TIMESTAMP, self.subject, self.groups, [seg]).unwrap()
     }
 }
