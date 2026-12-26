@@ -118,10 +118,13 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<Cow<'_, str>, NzbFromBytesErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Fixture;
+    #[cfg(feature = "gzip")]
+    use crate::testing::gzip;
 
     #[test]
     fn test_decode_bytes_size_limit() {
-        let xml = fs::read("tests/nzbs/spec_example.nzb").unwrap();
+        let xml = Fixture::new("spec_example.nzb").bytes();
 
         let exact = decode_bytes_with_limit(&xml, xml.len()).unwrap();
         assert_eq!(exact.as_bytes(), xml.as_slice());
@@ -133,8 +136,9 @@ mod tests {
 
     #[test]
     fn test_read_with_limit() {
-        let path = Path::new("tests/nzbs/spec_example.nzb");
-        let xml = fs::read(path).unwrap();
+        let fixture = Fixture::new("spec_example.nzb");
+        let path = fixture.path();
+        let xml = fixture.bytes();
 
         let exact = read_with_limit(path, xml.len()).unwrap();
         assert_eq!(exact, xml);
@@ -151,11 +155,8 @@ mod tests {
     #[cfg(feature = "gzip")]
     #[test]
     fn test_ungzip_size_limit() {
-        use std::io::Write;
-        let xml = fs::read("tests/nzbs/spec_example.nzb").unwrap();
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        encoder.write_all(&xml).unwrap();
-        let compressed = encoder.finish().unwrap();
+        let xml = Fixture::new("spec_example.nzb").bytes();
+        let compressed = gzip(&xml);
 
         let exact = ungzip(&compressed, xml.len()).unwrap();
         assert_eq!(exact, xml);

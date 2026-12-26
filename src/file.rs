@@ -395,30 +395,25 @@ impl File {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn seg(number: u32) -> Segment {
-        Segment::new(number, 100, format!("id{number}@example")).unwrap()
-    }
+    use crate::testing::{TIMESTAMP, TestFile, segments};
 
     #[test]
     fn test_file_validation_and_normalization() {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-
         assert_eq!(
-            File::new("poster", ts, "sub", ["   ", ""], [seg(1)]),
+            File::new("poster", TIMESTAMP, "sub", ["   ", ""], segments([1])),
             Err(FileError::MissingGroups)
         );
         assert_eq!(
-            File::new("poster", ts, "sub", ["alt.binaries.test"], []),
+            File::new("poster", TIMESTAMP, "sub", ["alt.binaries.test"], []),
             Err(FileError::MissingSegments)
         );
 
         let file = File::new(
             "",
-            ts,
+            TIMESTAMP,
             "",
             [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
-            [seg(2), seg(1)],
+            segments([2, 1]),
         )
         .unwrap();
 
@@ -431,37 +426,22 @@ mod tests {
 
     #[test]
     fn test_file_name_and_obfuscation_with_directory_prefixes() {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-
-        let nested_obf = File::new(
-            "p",
-            ts,
-            r#"[1/1] - "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv" yEnc (1/1) 100"#,
-            ["g"],
-            [seg(1)],
-        )
-        .unwrap();
+        let nested_obf =
+            TestFile::with_path("A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv").build();
         let path = nested_obf.path().unwrap();
         assert_eq!(path.name(), "599c1c9e2bdfb5114044bf25152b7eaa.mkv");
         assert_eq!(path.stem(), "599c1c9e2bdfb5114044bf25152b7eaa");
         assert_eq!(path.extension(), Some("mkv"));
         assert!(nested_obf.is_obfuscated());
 
-        let win = File::new(
-            "p",
-            ts,
-            r#"[1/1] - "C:\Users\bob\Great Distro (2020).iso" yEnc (1/1) 100"#,
-            ["g"],
-            [seg(1)],
-        )
-        .unwrap();
+        let win = TestFile::with_path(r"C:\Users\bob\Great Distro (2020).iso").build();
         let path = win.path().unwrap();
         assert_eq!(path.name(), "Great Distro (2020).iso");
         assert_eq!(path.stem(), "Great Distro (2020)");
         assert_eq!(path.extension(), Some("iso"));
         assert!(!win.is_obfuscated());
 
-        let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let dir_only = TestFile::with_path("foo.mkv/").build();
         assert_eq!(dir_only.path(), None);
         assert!(!dir_only.has_extension("mkv"));
         assert!(dir_only.is_obfuscated());
@@ -469,9 +449,7 @@ mod tests {
 
     #[test]
     fn test_file_path_view_components_and_traits() {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-
-        let flat = File::new("p", ts, r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let flat = TestFile::with_path("movie.mkv").build();
         let path = flat.path().unwrap();
         assert_eq!(path, "movie.mkv");
         assert_eq!("movie.mkv", path);
@@ -483,14 +461,7 @@ mod tests {
         assert_eq!(path.stem(), "movie");
         assert_eq!(path.extension(), Some("mkv"));
 
-        let nested = File::new(
-            "p",
-            ts,
-            r#"[1/1] - "Season 1/[04/25] - Song (1/2).flac" yEnc (1/1) 100"#,
-            ["g"],
-            [seg(1)],
-        )
-        .unwrap();
+        let nested = TestFile::with_path("Season 1/[04/25] - Song (1/2).flac").build();
         let path = nested.path().unwrap();
         assert_eq!(path.as_str(), "Season 1/[04/25] - Song (1/2).flac");
         assert_eq!(path.parent(), Some("Season 1"));
@@ -498,39 +469,32 @@ mod tests {
         assert_eq!(path.stem(), "[04/25] - Song (1/2)");
         assert_eq!(path.extension(), Some("flac"));
 
-        let win = File::new(
-            "p",
-            ts,
-            r#"[1/1] - "C:\Users\bob\Great Distro (2020).iso" yEnc (1/1) 100"#,
-            ["g"],
-            [seg(1)],
-        )
-        .unwrap();
+        let win = TestFile::with_path(r"C:\Users\bob\Great Distro (2020).iso").build();
         let path = win.path().unwrap();
         assert_eq!(path.parent(), Some(r"C:\Users\bob"));
         assert_eq!(path.name(), "Great Distro (2020).iso");
         assert_eq!(path.stem(), "Great Distro (2020)");
         assert_eq!(path.extension(), Some("iso"));
 
-        let rooted = File::new("p", ts, r#"[1/1] - "/movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let rooted = TestFile::with_path("/movie.mkv").build();
         assert_eq!(rooted.path().unwrap().parent(), Some("/"));
         assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
 
-        let multi_root = File::new("p", ts, r#"[1/1] - "///movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let multi_root = TestFile::with_path("///movie.mkv").build();
         assert_eq!(multi_root.path().unwrap().parent(), Some("/"));
         assert_eq!(multi_root.path().unwrap().name(), "movie.mkv");
 
-        let repeated_sep = File::new("p", ts, r#"[1/1] - "a/b//movie.mkv" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let repeated_sep = TestFile::with_path("a/b//movie.mkv").build();
         assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
 
-        let dotfile = File::new("p", ts, r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let dotfile = TestFile::with_path("dir/.hidden").build();
         let dotpath = dotfile.path().unwrap();
         assert_eq!(dotpath.parent(), Some("dir"));
         assert_eq!(dotpath.name(), ".hidden");
         assert_eq!(dotpath.stem(), ".hidden");
         assert_eq!(dotpath.extension(), None);
 
-        let dir_only = File::new("p", ts, r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#, ["g"], [seg(1)]).unwrap();
+        let dir_only = TestFile::with_path("foo.mkv/").build();
         assert_eq!(dir_only.path(), None);
 
         // Additional trait conversions, Debug, Ord, equality, and extension check.
@@ -561,19 +525,16 @@ mod tests {
     #[case::colon_in_title("V: The Complete Series.mkv", false)]
     #[case::rooted_backslash(r"\movie.mkv", false)]
     fn test_file_path_is_absolute(#[case] raw: &str, #[case] expected: bool) {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let subject = format!(r#"[1/1] - "{raw}" yEnc (1/1) 100"#);
-        let file = File::new("p", ts, subject, ["g"], [seg(1)]).unwrap();
+        let file = TestFile::with_path(raw).build();
         assert_eq!(file.path().unwrap().is_absolute(), expected);
     }
 
     #[test]
     fn test_file_ord_matches_file_number_then_subject() {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let f2 = File::new("a", ts, "[2/10] - \"b.mkv\"", ["g"], [seg(1)]).unwrap();
-        let f10 = File::new("a", ts, "[10/10] - \"a.mkv\"", ["g"], [seg(1)]).unwrap();
-        let unnumbered_a = File::new("a", ts, "\"a.nfo\"", ["g"], [seg(1)]).unwrap();
-        let unnumbered_r = File::new("a", ts, "\"release.nfo\"", ["g"], [seg(1)]).unwrap();
+        let f2 = TestFile::new(r#"[2/10] - "b.mkv""#).build();
+        let f10 = TestFile::new(r#"[10/10] - "a.mkv""#).build();
+        let unnumbered_a = TestFile::new(r#""a.nfo""#).build();
+        let unnumbered_r = TestFile::new(r#""release.nfo""#).build();
 
         let mut files = [unnumbered_r.clone(), f10.clone(), unnumbered_a.clone(), f2.clone()];
         files.sort();
@@ -583,8 +544,7 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn test_file_serde_validation_and_cached_fields() {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let file = File::new("poster", ts, "[1/1] - \"movie.mkv\"", ["g"], [seg(1)]).unwrap();
+        let file = TestFile::new(r#"[1/1] - "movie.mkv""#).build();
 
         let json = serde_json::to_string(&file).unwrap();
         assert!(!json.contains("\"cache\""));

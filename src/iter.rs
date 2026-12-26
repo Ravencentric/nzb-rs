@@ -244,29 +244,17 @@ impl FusedIterator for GapsIter<'_> {}
 
 #[cfg(test)]
 mod tests {
-    use jiff::Timestamp;
-
-    use super::*;
-    use crate::{Meta, Nzb};
-
-    fn make_file(poster: &str, subject: &str, groups: &[&str]) -> File {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let seg = Segment::new(1, 100, "id@example").unwrap();
-        File::new(poster, ts, subject, groups.iter().copied(), [seg]).unwrap()
-    }
+    use crate::Meta;
+    use crate::testing::{TestFile, nzb};
 
     #[test]
     fn test_names_double_ended_clone_and_fused() {
-        let nzb = Nzb::new(
-            Meta::new(),
-            [
-                make_file("p", "[1/4] - \"a.mkv\"", &["g"]),
-                make_file("p", "[2/4] - no filename here", &["g"]),
-                make_file("p", "[3/4] - \"b.mkv\"", &["g"]),
-                make_file("p", "[4/4] - \"c.mkv\"", &["g"]),
-            ],
-        )
-        .unwrap();
+        let nzb = nzb([
+            TestFile::new(r#"[1/4] - "a.mkv""#),
+            TestFile::new("[2/4] - no filename here"),
+            TestFile::new(r#"[3/4] - "b.mkv""#),
+            TestFile::new(r#"[4/4] - "c.mkv""#),
+        ]);
 
         let mut names = nzb.names();
         let cloned = names.clone();
@@ -280,17 +268,21 @@ mod tests {
 
     #[test]
     fn test_posters_and_groups_dedup_alternating_and_clone() {
-        let nzb = Nzb::new(
-            Meta::new(),
-            [
-                make_file("z-poster", "[1/5] - \"a.mkv\"", &["g.b", "g.a"]),
-                make_file("a-poster", "[2/5] - \"b.mkv\"", &["g.c", "g.a"]),
-                make_file("z-poster", "[3/5] - \"c.mkv\"", &["g.b", "g.a"]),
-                make_file("z-poster", "[4/5] - \"d.mkv\"", &["g.b", "g.a"]),
-                make_file("m-poster", "[5/5] - \"e.mkv\"", &["g.a"]),
-            ],
-        )
-        .unwrap();
+        let nzb = nzb([
+            TestFile::new(r#"[1/5] - "a.mkv""#)
+                .poster("z-poster")
+                .groups(["g.b", "g.a"]),
+            TestFile::new(r#"[2/5] - "b.mkv""#)
+                .poster("a-poster")
+                .groups(["g.c", "g.a"]),
+            TestFile::new(r#"[3/5] - "c.mkv""#)
+                .poster("z-poster")
+                .groups(["g.b", "g.a"]),
+            TestFile::new(r#"[4/5] - "d.mkv""#)
+                .poster("z-poster")
+                .groups(["g.b", "g.a"]),
+            TestFile::new(r#"[5/5] - "e.mkv""#).poster("m-poster").group("g.a"),
+        ]);
 
         let mut posters = nzb.posters();
         let posters_clone = posters.clone();
