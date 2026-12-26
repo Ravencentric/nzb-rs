@@ -2,21 +2,17 @@
 
 mod common;
 
-use std::path::PathBuf;
-
+use common::Fixture;
 use nzb_rs::Nzb;
 use rstest::rstest;
 
 #[rstest]
-#[case::spec_example_plain(common::fixture("spec_example.nzb"))]
-#[cfg_attr(feature = "gzip", case::spec_example_gzip(common::fixture("spec_example.nzb.gz")))]
-#[case::bad_segments_plain(common::fixture("valid_nzb_with_bad_segments.nzb"))]
-#[cfg_attr(
-    feature = "gzip",
-    case::bad_segments_gzip(common::fixture("valid_nzb_with_bad_segments.nzb.gz"))
-)]
-fn test_serde_roundtrip(#[case] nzb_file: PathBuf) {
-    let original = Nzb::from_file(nzb_file).unwrap();
+#[case::spec_example_plain("spec_example.nzb")]
+#[cfg_attr(feature = "gzip", case::spec_example_gzip("spec_example.nzb.gz"))]
+#[case::bad_segments_plain("valid_nzb_with_bad_segments.nzb")]
+#[cfg_attr(feature = "gzip", case::bad_segments_gzip("valid_nzb_with_bad_segments.nzb.gz"))]
+fn test_serde_roundtrip(#[case] name: &str) {
+    let original = Fixture::new(name).parse();
     let serialized = serde_json::to_string(&original).unwrap();
     let deserialized: Nzb = serde_json::from_str(&serialized).unwrap();
     assert_eq!(original, deserialized);
@@ -53,7 +49,7 @@ fn test_serde_rejects_invalid_nzb(#[case] json: &str) {
 
 #[test]
 fn test_serde_borrowed_views() {
-    let nzb = Nzb::from_file(common::fixture("valid_nzb_with_bad_segments.nzb")).unwrap();
+    let nzb = Fixture::new("valid_nzb_with_bad_segments.nzb").parse();
 
     assert_eq!(
         serde_json::to_string(&nzb.files()).unwrap(),
@@ -78,7 +74,7 @@ fn test_serde_borrowed_views() {
         r#"[{"start":11,"last":13}]"#
     );
 
-    let complete = Nzb::from_file(common::fixture("spec_example.nzb")).unwrap();
+    let complete = Fixture::new("spec_example.nzb").parse();
     assert_eq!(serde_json::to_string(&complete.par2()).unwrap(), "[]");
     assert_eq!(
         serde_json::to_string(&complete.files().primary().segments().gaps()).unwrap(),
