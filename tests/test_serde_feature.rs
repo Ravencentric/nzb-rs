@@ -1,48 +1,35 @@
 #![cfg(feature = "serde")]
+
+mod common;
+
 use std::path::PathBuf;
 
 use nzb_rs::Nzb;
 use rstest::rstest;
 
-fn get_file(name: &str) -> PathBuf {
-    PathBuf::new()
-        .join(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("nzbs")
-        .join(name)
-}
-
 #[rstest]
-#[case::spec_example_nzb(get_file("spec_example.nzb"))]
-#[cfg_attr(feature = "gzip", case::spec_example_nzb_gz(get_file("spec_example.nzb.gz")))]
-fn test_serde_feature(#[case] nzb_file: PathBuf) {
-    let original = Nzb::from_file(nzb_file).unwrap();
-    let serialized = serde_json::to_string(&original).unwrap();
-    let nzb = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(original, nzb);
-}
-
-#[rstest]
-#[case::valid_nzb_with_bad_segments(get_file("valid_nzb_with_bad_segments.nzb"))]
+#[case::spec_example_plain(common::fixture("spec_example.nzb"))]
+#[cfg_attr(feature = "gzip", case::spec_example_gzip(common::fixture("spec_example.nzb.gz")))]
+#[case::bad_segments_plain(common::fixture("valid_nzb_with_bad_segments.nzb"))]
 #[cfg_attr(
     feature = "gzip",
-    case::valid_nzb_with_bad_segments_gz(get_file("valid_nzb_with_bad_segments.nzb.gz"))
+    case::bad_segments_gzip(common::fixture("valid_nzb_with_bad_segments.nzb.gz"))
 )]
-fn test_valid_nzb_with_one_missing_segment(#[case] nzb_file: PathBuf) {
+fn test_serde_roundtrip(#[case] nzb_file: PathBuf) {
     let original = Nzb::from_file(nzb_file).unwrap();
     let serialized = serde_json::to_string(&original).unwrap();
-    let nzb = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(original, nzb);
+    let deserialized: Nzb = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(original, deserialized);
 }
 
-#[test]
-fn test_serde_rejects_invalid_nzb() {
-    let empty_files = r#"{
+#[rstest]
+#[case::empty_files(
+    r#"{
         "files": []
-    }"#;
-    assert!(serde_json::from_str::<Nzb>(empty_files).is_err());
-
-    let only_par2 = r#"{
+    }"#
+)]
+#[case::only_par2(
+    r#"{
         "files": [
             {
                 "poster": "poster",
@@ -58,13 +45,15 @@ fn test_serde_rejects_invalid_nzb() {
                 ]
             }
         ]
-    }"#;
-    assert!(serde_json::from_str::<Nzb>(only_par2).is_err());
+    }"#
+)]
+fn test_serde_rejects_invalid_nzb(#[case] json: &str) {
+    assert!(serde_json::from_str::<Nzb>(json).is_err());
 }
 
 #[test]
 fn test_serde_borrowed_views() {
-    let nzb = Nzb::from_file(get_file("valid_nzb_with_bad_segments.nzb")).unwrap();
+    let nzb = Nzb::from_file(common::fixture("valid_nzb_with_bad_segments.nzb")).unwrap();
 
     assert_eq!(
         serde_json::to_string(&nzb.files()).unwrap(),
@@ -89,7 +78,7 @@ fn test_serde_borrowed_views() {
         r#"[{"start":11,"last":13}]"#
     );
 
-    let complete = Nzb::from_file(get_file("spec_example.nzb")).unwrap();
+    let complete = Nzb::from_file(common::fixture("spec_example.nzb")).unwrap();
     assert_eq!(serde_json::to_string(&complete.par2()).unwrap(), "[]");
     assert_eq!(
         serde_json::to_string(&complete.files().primary().segments().gaps()).unwrap(),
