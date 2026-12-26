@@ -325,6 +325,7 @@ impl<'a> IntoIterator for &Segments<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::segments;
 
     #[test]
     fn test_segment_validation() {
@@ -347,12 +348,7 @@ mod tests {
 
     #[test]
     fn test_segments_view_complete_and_duplicates() {
-        let segs = [
-            Segment::new(1, 100, "id1@example").unwrap(),
-            Segment::new(2, 100, "id2a@example").unwrap(),
-            Segment::new(2, 100, "id2b@example").unwrap(),
-            Segment::new(3, 100, "id3@example").unwrap(),
-        ];
+        let segs = segments([1, 2, 2, 3]);
         let view = Segments::new(&segs);
 
         assert_eq!(view.len(), 4);
@@ -363,9 +359,9 @@ mod tests {
         assert_eq!(view.get(1..3).unwrap().len(), 2);
         assert_eq!(view[0].number(), 1);
         assert_eq!(view[1..3].len(), 2);
-        assert_eq!(view.as_ref(), &segs);
+        assert_eq!(view.as_ref(), segs.as_slice());
         let seg_slice: &[Segment] = view.into();
-        assert_eq!(seg_slice, &segs);
+        assert_eq!(seg_slice, segs.as_slice());
         assert_eq!(view.into_iter().count(), 4);
         assert!(view.gaps().is_empty());
         assert_eq!(view.gaps().total(), 0);
@@ -379,11 +375,7 @@ mod tests {
     #[test]
     fn test_segments_view_gaps_and_duplicate_masked_gap() {
         // Missing at start and middle.
-        let gapped = [
-            Segment::new(3, 100, "id3@example").unwrap(),
-            Segment::new(4, 100, "id4@example").unwrap(),
-            Segment::new(7, 100, "id7@example").unwrap(),
-        ];
+        let gapped = segments([3, 4, 7]);
         let view = Segments::new(&gapped);
         let gaps = view.gaps();
         assert!(!gaps.is_empty());
@@ -397,12 +389,7 @@ mod tests {
         assert_eq!(gaps.iter().flatten().collect::<Vec<_>>(), vec![1, 2, 5, 6]);
 
         // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
-        let masked = [
-            Segment::new(1, 100, "id1@example").unwrap(),
-            Segment::new(2, 100, "id2a@example").unwrap(),
-            Segment::new(2, 100, "id2b@example").unwrap(),
-            Segment::new(4, 100, "id4@example").unwrap(),
-        ];
+        let masked = segments([1, 2, 2, 4]);
         let masked_gaps = Segments::new(&masked).gaps();
         assert!(!masked_gaps.is_empty());
         assert_eq!(masked_gaps.total(), 1);
@@ -411,19 +398,12 @@ mod tests {
         assert_eq!(collected, vec![RangeInclusive::from(3..=3)]);
 
         // Semantic equality: different underlying segments yielding the same gaps are equal.
-        let unmasked = [
-            Segment::new(1, 100, "id1@example").unwrap(),
-            Segment::new(2, 100, "id2@example").unwrap(),
-            Segment::new(4, 100, "id4@example").unwrap(),
-        ];
+        let unmasked = segments([1, 2, 4]);
         assert_eq!(masked_gaps, Segments::new(&unmasked).gaps());
         assert!(gaps < masked_gaps);
 
         // Adversarial huge segment number yields a single gap rather than billions of items.
-        let huge = [
-            Segment::new(u32::MAX, 100, "id-max-a@example").unwrap(),
-            Segment::new(u32::MAX, 100, "id-max-b@example").unwrap(),
-        ];
+        let huge = segments([u32::MAX, u32::MAX]);
         let huge_gaps = Segments::new(&huge).gaps();
         assert!(!huge_gaps.is_empty());
         assert_eq!(huge_gaps.total(), u32::MAX - 1);
