@@ -1,7 +1,4 @@
 use std::num::NonZeroUsize;
-use std::sync::LazyLock;
-
-use regex::Regex;
 
 /// Splits a string once on `delimiter`, trimming whitespace from both results.
 ///
@@ -78,6 +75,11 @@ fn has_30_consecutive_hexdigits(s: &str) -> bool {
     false
 }
 
+/// Returns `true` if `c` is a word character (`\w`: alphanumeric or `_`).
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
 /// Returns `true` if the string contains at least two bracketed words
 ///
 /// Each word matches `\[\w+\]` (non-empty alphanumeric or underscore content
@@ -86,7 +88,7 @@ fn has_two_bracketed_words(s: &str) -> bool {
     s.split('[')
         .skip(1)
         .filter_map(|part| part.split_once(']'))
-        .filter(|(inside, _)| !inside.is_empty() && inside.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        .filter(|(inside, _)| !inside.is_empty() && inside.chars().all(is_word_char))
         .take(2)
         .count()
         == 2
@@ -212,20 +214,144 @@ fn file_path(subject: &str) -> Option<&str> {
     // Case 3: Best-effort filename extraction
     // ---------------------------------------------------------------------
     //
-    // The regex used here is a direct port of SABnzbd’s
-    // [`RE_SUBJECT_BASIC_FILENAME`][0], as used in
-    // [`subject_name_extractor`][1].
+    // Matches the same pattern as SABnzbd's [`RE_SUBJECT_BASIC_FILENAME`][0],
+    // as used in [`subject_name_extractor`][1]:
+    //   \b([\w\-+()' .,]+(?:\[[\w\-/+()' .,]*][\w\-+()' .,]*)*\.[A-Za-z0-9]{2,4})\b
     //
     // [0]: https://github.com/sabnzbd/sabnzbd/blob/448c034f79eb0c02c34d0da5e546926d7bec0d61/sabnzbd/misc.py#L91
     // [1]: https://github.com/sabnzbd/sabnzbd/blob/448c034f79eb0c02c34d0da5e546926d7bec0d61/sabnzbd/misc.py#L1630-L1633
-    static SABNZBD_SUBJECT_BASIC_FILENAME: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\b([\w\-+()' .,]+(?:\[[\w\-/+()' .,]*][\w\-+()' .,]*)*\.[A-Za-z0-9]{2,4})\b").unwrap()
-    });
+    find_basic_filename(subject)
+}
 
-    SABNZBD_SUBJECT_BASIC_FILENAME
-        .find(subject)
-        .map(|matched| matched.as_str().trim())
-        .filter(|s| !s.is_empty())
+/// Best-effort filename extractor matching SABnzbd's `RE_SUBJECT_BASIC_FILENAME`:
+/// `\b([\w\-+()' .,]+(?:\[[\w\-/+()' .,]*][\w\-+()' .,]*)*\.[A-Za-z0-9]{2,4})\b`
+fn find_basic_filename(subject: &str) -> Option<&str> {
+    let mut best = None;
+    let mut remaining = subject;
+
+    // Samples:
+    // 1. "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc" -> "Show.S01E01.1080p[eztv.re].mkv"
+    // 2. "Re: Singer - Album [04/25] - Song.flac (1/1)"  -> "Singer - Album [04/25] - Song.flac"
+    // 3. "[1/2] - Bla [Now it's done.exe] - sample.1080p" -> "Now it's done.exe"
+    //
+    // Scan dots right-to-left so the first valid extension in a span is the rightmost (greedy) one.
+    while let Some(dot) = remaining.rfind('.') {
+        let before_dot = &subject[..dot];
+        let after_dot = &subject[dot + 1..];
+        remaining = before_dot;
+
+        // 1: "mkv - yEnc" -> Some("mkv").
+        // 2: "flac (1/1)" -> Some("flac").
+        // 3: "1080p" rejected (5 chars)
+        //    "exe] - sample.1080p" -> Some("exe").
+        let Some(ext) = extract_extension_at_start(after_dot) else {
+            continue;
+        };
+
+        // 1: "[N3wZ]::Show.S01E01.1080p[eztv.re]" -> stops at ':', returns Some(8) ('S').
+        // 2: "Re: Singer - Album [04/25] - Song"  -> stops at ':', returns Some(4) ('S').
+        // 3: "[1/2] - Bla [Now it's done"         -> stops at '[', returns Some(13) ('N').
+        let Some(start) = find_filename_start_from_end(before_dot) else {
+            continue;
+        };
+
+        // Any dot inside `start..dot` can only give a shorter match at `start` or a match further right,
+        // so jump straight to `subject[..start]`.
+        // 1: jumps straight to "[N3wZ]::", skipping ".re", ".1080p", and ".S01E01" in one step.
+        // 2: jumps to "Re: " (done).
+        // 3: jumps to "[1/2] - Bla [" (done).
+        best = Some(&subject[start..dot + 1 + ext.len()]);
+        remaining = &subject[..start];
+    }
+
+    best
+}
+
+/// Returns `true` if `s` starts with a word character (`\w`).
+fn starts_with_word_char(s: &str) -> bool {
+    s.chars().next().is_some_and(is_word_char)
+}
+
+/// Returns `true` if `c` is punctuation allowed inside a fallback filename (`[\-+()' .,]`).
+fn is_filename_punctuation(c: char) -> bool {
+    matches!(c, '-' | '+' | '(' | ')' | '\'' | ' ' | '.' | ',')
+}
+
+/// Returns `true` if `c` is allowed inside a `[...]` block in a fallback filename (`[\w\-/+()' .,]`).
+fn is_allowed_inside_brackets(c: char) -> bool {
+    is_word_char(c) || is_filename_punctuation(c) || c == '/'
+}
+
+/// Extracts the leading extension if `after_dot` starts with `[A-Za-z0-9]{2,4}\b`.
+fn extract_extension_at_start(after_dot: &str) -> Option<&str> {
+    // 1: "mkv - yEnc" -> len = 3.
+    // 2: "flac (1/1)" -> len = 4.
+    // 3: "1080p" -> len = 5 (rejected)
+    //    "exe] - sample.1080p" -> len = 3.
+    let len = after_dot.bytes().take_while(u8::is_ascii_alphanumeric).count();
+    if !(2..=4).contains(&len) {
+        return None;
+    }
+
+    // Trailing `\b`: since `ext` ends on a word char, the next char must not be a word char
+    // (e.g. "_extra" starts with '_' and is rejected).
+    // 1: " - yEnc" starts with ' ' -> ok.
+    // 2: " (1/1)" starts with ' ' -> ok.
+    // 3: "] - sample.1080p" starts with ']' -> ok.
+    let (ext, rest) = after_dot.split_at(len);
+    if starts_with_word_char(rest) {
+        return None;
+    }
+
+    Some(ext)
+}
+
+/// Walks backwards from the end of `before_dot` over allowed filename characters (`[\w\-+()' .,]`)
+/// and `[...]` blocks (`\[[\w\-/+()' .,]*]`), returning the earliest word-character byte index (`\b`).
+fn find_filename_start_from_end(before_dot: &str) -> Option<usize> {
+    // 1: "[N3wZ]::Show.S01E01.1080p[eztv.re]"
+    // 2: "Re: Singer - Album [04/25] - Song"
+    // 3: "[1/2] - Bla [Now it's done"
+    let mut prefix = before_dot;
+    let mut start = None;
+
+    while let Some((index, ch)) = prefix.char_indices().next_back() {
+        let before_char = &prefix[..index];
+
+        if is_word_char(ch) {
+            // Word characters are allowed and can start the filename.
+            // 1: walks down to 'S' in "Show" (8).
+            // 2: "Song" (29), then "Singer" (4).
+            // 3: walks down to 'N' in "Now" (13).
+            start = Some(index);
+            prefix = before_char;
+        } else if is_filename_punctuation(ch) {
+            // Allowed punctuation can sit inside the filename, but cannot start it.
+            // 1: '.'.
+            // 2: " - ", ' '.
+            // 3: '\'', ' '.
+            prefix = before_char;
+        } else if ch == ']' {
+            // Jump backwards over `[...]` if its contents match `[\w\-/+()' .,]`.
+            // 1: "[eztv.re]".
+            // 2: "[04/25]" (allows '/').
+            let Some(before_bracket) = before_char
+                .trim_end_matches(is_allowed_inside_brackets)
+                .strip_suffix('[')
+            else {
+                break;
+            };
+            prefix = before_bracket;
+        } else {
+            // Disallowed character: stop here.
+            // 1: ':'.
+            // 2: ':'.
+            // 3: '['.
+            break;
+        }
+    }
+
+    start
 }
 
 /// Splits a filename into `(stem, extension)` if it has a valid extension.
@@ -427,10 +553,21 @@ pub(crate) fn file_number(subject: &str) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::LazyLock;
 
+    use proptest::prelude::*;
+    use regex::Regex;
     use rstest::rstest;
 
     use super::*;
+
+    /// SABnzbd's original `RE_SUBJECT_BASIC_FILENAME` regex, kept for testing our implementation against it.
+    ///
+    /// Source:
+    /// <https://github.com/sabnzbd/sabnzbd/blob/448c034f79eb0c02c34d0da5e546926d7bec0d61/sabnzbd/misc.py#L91>
+    static SABNZBD_SUBJECT_BASIC_FILENAME: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b([\w\-+()' .,]+(?:\[[\w\-/+()' .,]*][\w\-+()' .,]*)*\.[A-Za-z0-9]{2,4})\b").unwrap()
+    });
 
     #[derive(Debug, PartialEq)]
     struct NameParts<'a> {
@@ -738,6 +875,65 @@ mod tests {
         };
 
         assert_eq!(actual, expected);
+    }
+
+    #[rstest]
+    #[case::ext_too_short("movie.a", None)]
+    #[case::ext_min_len("movie.ts", Some("movie.ts"))]
+    #[case::ext_max_len("movie.flac", Some("movie.flac"))]
+    #[case::ext_too_long("movie.12345", None)]
+    #[case::trailing_underscore_breaks_boundary("movie.mkv_extra", None)]
+    #[case::trailing_unicode_word_breaks_boundary("movie.mkv\u{00e9}", None)]
+    #[case::trailing_bracket_allows_boundary("movie.mkv[tag]", Some("movie.mkv"))]
+    #[case::greedy_across_brackets("Show.S01[eztv.re].mkv-WtF", Some("Show.S01[eztv.re].mkv"))]
+    #[case::fallback_inside_brackets("Bla [Now it's done.exe]", Some("Now it's done.exe"))]
+    #[case::nested_brackets("foo [bar[baz.mkv]]", Some("baz.mkv"))]
+    #[case::leftmost_of_two_bracketed("[first.mkv] [second.txt]", Some("first.mkv"))]
+    #[case::disallowed_char_in_brackets("a[b:c] d.mkv", Some("d.mkv"))]
+    #[case::no_word_before_dot("[foo] .mkv", None)]
+    #[case::dot_only(".mkv", None)]
+    #[case::non_ascii_filename("\u{00c9}t\u{00e9}.mkv", Some("\u{00c9}t\u{00e9}.mkv"))]
+    #[case::doc_example_1(
+        "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc",
+        Some("Show.S01E01.1080p[eztv.re].mkv")
+    )]
+    #[case::doc_example_2(
+        "Re: Singer - Album [04/25] - Song.flac (1/1)",
+        Some("Singer - Album [04/25] - Song.flac")
+    )]
+    #[case::doc_example_3("[1/2] - Bla [Now it's done.exe] - sample.1080p", Some("Now it's done.exe"))]
+    fn test_find_basic_filename(#[case] subject: &str, #[case] expected: Option<&str>) {
+        let actual = find_basic_filename(subject);
+        let regex_match = SABNZBD_SUBJECT_BASIC_FILENAME.find(subject).map(|m| m.as_str());
+        assert_eq!(actual, expected);
+        assert_eq!(actual, regex_match);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2_000))]
+
+        #[test]
+        fn test_find_basic_filename_matches_sabnzbd_regex(
+            // Small representative alphabet so dots, brackets, slashes, and boundaries
+            // appear frequently, while avoiding Unicode combining marks (`\p{M}`) that
+            // `regex`'s `\w` treats as word characters.
+            subject in concat!(
+                "[",
+                r"aA12",     // representative ASCII letters & digits (`[A-Za-z0-9]`)
+                r"_",        // `\w` char that breaks `[A-Za-z0-9]{2,4}\b`
+                r".",        // dot separator and allowed filename punctuation
+                r"\-+()' ,", // remaining `is_filename_punctuation` chars
+                r"/",        // allowed only inside `[...]` blocks
+                r"\[\]",     // bracket delimiters (closed, unclosed, nested)
+                r"!:\\",     // disallowed chars that stop filename scanning
+                r"éÜ",       // multi-byte UTF-8 `\w` chars
+                "]{0,48}",
+            )
+        ) {
+            let actual = find_basic_filename(&subject);
+            let expected = SABNZBD_SUBJECT_BASIC_FILENAME.find(&subject).map(|m| m.as_str());
+            prop_assert_eq!(actual, expected);
+        }
     }
 
     // Test cases copied from SABnzbd’s filename deobfuscation tests.
