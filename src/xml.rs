@@ -278,136 +278,63 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn test_strip_headers() {
-        let original = r#"
-        <?xml version="1.0" encoding="iso-8859-1" ?>
-        <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-            <head>
-                <meta type="title">Your File!</meta>
-                <meta type="password">secret</meta>
-                <meta type="tag">HD</meta>
-                <meta type="category">TV</meta>
-            </head>
-            <file poster="Joe Bloggs &lt;bloggs@nowhere.example&gt;" date="1071674882" subject="Here's your file!  abc-mr2a.r01 (1/2)">
-                <groups>
-                    <group>alt.binaries.newzbin</group>
-                    <group>alt.binaries.mojo</group>
-                </groups>
-                <segments>
-                    <segment bytes="102394" number="1">123456789abcdef@news.newzbin.com</segment>
-                    <segment bytes="4501" number="2">987654321fedbca@news.newzbin.com</segment>
-                </segments>
-            </file>
-        </nzb>
-        "#.trim();
+    const SAMPLE_HEADER: &str = concat!(
+        r#"<?xml version="1.0" encoding="iso-8859-1" ?>"#,
+        "\n",
+        r#"<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">"#,
+    );
 
-        let stripped = r#"
-        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-            <head>
-                <meta type="title">Your File!</meta>
-                <meta type="password">secret</meta>
-                <meta type="tag">HD</meta>
-                <meta type="category">TV</meta>
-            </head>
-            <file poster="Joe Bloggs &lt;bloggs@nowhere.example&gt;" date="1071674882" subject="Here's your file!  abc-mr2a.r01 (1/2)">
-                <groups>
-                    <group>alt.binaries.newzbin</group>
-                    <group>alt.binaries.mojo</group>
-                </groups>
-                <segments>
-                    <segment bytes="102394" number="1">123456789abcdef@news.newzbin.com</segment>
-                    <segment bytes="4501" number="2">987654321fedbca@news.newzbin.com</segment>
-                </segments>
-            </file>
-        </nzb>
-        "#.trim();
-
-        assert_eq!(strip_headers(original).unwrap(), stripped)
-    }
+    const SAMPLE_BODY: &str = r#"<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+    <head>
+        <meta type="title">Your File!</meta>
+    </head>
+    <file poster="Joe Bloggs &lt;bloggs@nowhere.example&gt;" date="1071674882" subject="Here's your file!  abc-mr2a.r01 (1/2)">
+        <groups>
+            <group>alt.binaries.newzbin</group>
+        </groups>
+        <segments>
+            <segment bytes="102394" number="1">123456789abcdef@news.newzbin.com</segment>
+        </segments>
+    </file>
+</nzb>"#;
 
     #[test]
-    fn test_parse_document() {
-        let nzb = r#"
-        <?xml version="1.0" encoding="iso-8859-1" ?>
-        <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-            <head>
-                <meta type="title">Your File!</meta>
-                <meta type="password">secret</meta>
-                <meta type="tag">HD</meta>
-                <meta type="category">TV</meta>
-            </head>
-            <file poster="Joe Bloggs &lt;bloggs@nowhere.example&gt;" date="1071674882" subject="Here's your file!  abc-mr2a.r01 (1/2)">
-                <groups>
-                    <group>alt.binaries.newzbin</group>
-                    <group>alt.binaries.mojo</group>
-                </groups>
-                <segments>
-                    <segment bytes="102394" number="1">123456789abcdef@news.newzbin.com</segment>
-                    <segment bytes="4501" number="2">987654321fedbca@news.newzbin.com</segment>
-                </segments>
-            </file>
-        </nzb>
-        "#.trim();
+    fn test_strip_headers_and_parse_document() {
+        let with_headers = format!("{SAMPLE_HEADER}\n{SAMPLE_BODY}");
 
-        let control = r#"
-        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-            <head>
-                <meta type="title">Your File!</meta>
-                <meta type="password">secret</meta>
-                <meta type="tag">HD</meta>
-                <meta type="category">TV</meta>
-            </head>
-            <file poster="Joe Bloggs &lt;bloggs@nowhere.example&gt;" date="1071674882" subject="Here's your file!  abc-mr2a.r01 (1/2)">
-                <groups>
-                    <group>alt.binaries.newzbin</group>
-                    <group>alt.binaries.mojo</group>
-                </groups>
-                <segments>
-                    <segment bytes="102394" number="1">123456789abcdef@news.newzbin.com</segment>
-                    <segment bytes="4501" number="2">987654321fedbca@news.newzbin.com</segment>
-                </segments>
-            </file>
-        </nzb>
-        "#.trim();
+        assert_eq!(strip_headers(&with_headers).unwrap(), SAMPLE_BODY);
+        // `roxmltree` rejects the DOCTYPE directly, while `parse_document` strips it first.
+        assert!(Document::parse(&with_headers).is_err());
+        assert!(Document::parse(SAMPLE_BODY).is_ok());
 
-        assert!(Document::parse(nzb).is_err());
-        assert!(Document::parse(control).is_ok());
-        assert!(parse_document(nzb).is_ok());
-        assert!(parse_document(control).is_ok());
-
-        let subjects = vec!["Here's your file!  abc-mr2a.r01 (1/2)"];
-
-        fn extract_subjects(doc: &Document) -> Vec<String> {
+        fn extract_subjects<'a>(doc: &'a Document<'a>) -> Vec<&'a str> {
             doc.descendants()
                 .filter(|n| n.has_tag_name("file"))
-                .filter_map(|n| n.attribute("subject").map(String::from))
+                .filter_map(|n| n.attribute("subject"))
                 .collect()
         }
 
-        assert_eq!(extract_subjects(&Document::parse(control).unwrap()), subjects);
-        assert_eq!(extract_subjects(&parse_document(control).unwrap()), subjects);
+        let expected = ["Here's your file!  abc-mr2a.r01 (1/2)"];
+        assert_eq!(extract_subjects(&parse_document(&with_headers).unwrap()), expected);
+        assert_eq!(extract_subjects(&parse_document(SAMPLE_BODY).unwrap()), expected);
     }
 
-    #[test]
-    fn test_strip_headers_multibyte_utf8_no_panic() {
-        // Multi-byte UTF-8 characters crossing byte offsets 5 and 9 must not panic.
-        assert_eq!(strip_headers("ééé").unwrap(), "ééé");
-        assert_eq!(strip_headers("ééééé").unwrap(), "ééééé");
-        assert_eq!(strip_headers("🦀🦀").unwrap(), "🦀🦀");
-        assert_eq!(strip_headers("🦀🦀🦀").unwrap(), "🦀🦀🦀");
-        assert_eq!(strip_headers("<?xml version=\"1.0\"?>🦀🦀🦀").unwrap(), "🦀🦀🦀");
-        assert!(matches!(parse_document("ééé"), Err(NzbParseError::XmlSyntax(_))));
-        assert!(matches!(parse_document("🦀🦀🦀"), Err(NzbParseError::XmlSyntax(_))));
+    #[rstest]
+    #[case::two_byte_crossing_offset_5("ééé", "ééé")]
+    #[case::two_byte_crossing_offset_9("ééééé", "ééééé")]
+    #[case::four_byte_crossing_offset_5("🦀🦀", "🦀🦀")]
+    #[case::four_byte_crossing_offset_9("🦀🦀🦀", "🦀🦀🦀")]
+    #[case::after_xml_decl(r#"<?xml version="1.0"?>🦀🦀🦀"#, "🦀🦀🦀")]
+    fn test_strip_headers_multibyte_utf8_no_panic(#[case] input: &str, #[case] expected: &str) {
+        assert_eq!(strip_headers(input).unwrap(), expected);
+        assert!(matches!(parse_document(input), Err(NzbParseError::XmlSyntax(_))));
     }
 
     #[test]
     fn test_strip_headers_with_utf8_bom() {
-        let bom_nzb = "\u{feff}<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!DOCTYPE nzb PUBLIC \"-//newzBin//DTD NZB 1.1//EN\" \"http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd\">\n<nzb></nzb>";
-        assert_eq!(strip_headers(bom_nzb).unwrap(), "<nzb></nzb>");
-        assert!(parse_document(bom_nzb).is_ok());
+        let bom_nzb = format!("\u{feff}{SAMPLE_HEADER}\n<nzb></nzb>");
+        assert_eq!(strip_headers(&bom_nzb).unwrap(), "<nzb></nzb>");
+        assert!(parse_document(&bom_nzb).is_ok());
     }
 
     #[test]
@@ -422,17 +349,21 @@ mod tests {
         "#;
         assert_eq!(strip_headers(nzb).unwrap(), "<nzb></nzb>");
         assert!(parse_document(nzb).is_ok());
-
-        for bad_comment in ["<!--><nzb></nzb>", "<!-- a -- b --><nzb></nzb>", "<!-----><nzb></nzb>"] {
-            assert_eq!(strip_headers(bad_comment).unwrap(), bad_comment);
-            assert!(matches!(parse_document(bad_comment), Err(NzbParseError::XmlSyntax(_))));
-        }
-        assert_eq!(strip_headers("<!-- unclosed 🦀").unwrap(), "<!-- unclosed 🦀");
     }
 
     #[rstest]
-    #[case(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><nzb></nzb>"#)]
-    #[case(r#"<?xml version='1.0' standalone='no'?><nzb></nzb>"#)]
+    #[case::short_close("<!--><nzb></nzb>")]
+    #[case::double_dash_inside("<!-- a -- b --><nzb></nzb>")]
+    #[case::five_dashes("<!-----><nzb></nzb>")]
+    #[case::unclosed_utf8("<!-- unclosed 🦀")]
+    fn test_strip_headers_leaves_malformed_comments_for_xml_parser(#[case] input: &str) {
+        assert_eq!(strip_headers(input).unwrap(), input);
+        assert!(matches!(parse_document(input), Err(NzbParseError::XmlSyntax(_))));
+    }
+
+    #[rstest]
+    #[case::double_quotes_full(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><nzb></nzb>"#)]
+    #[case::single_quotes_standalone(r#"<?xml version='1.0' standalone='no'?><nzb></nzb>"#)]
     fn test_strip_headers_accepts_valid_xml_declaration(#[case] input: &str) {
         assert_eq!(strip_headers(input).unwrap(), "<nzb></nzb>");
     }
@@ -476,9 +407,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::bracket_block(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE nzb [\n    <!ELEMENT nzb ANY>\n    <!ENTITY x \"a]b>c\">\n]>\n<nzb></nzb>"
-    )]
+    #[case::bracket_block(concat!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>"#, "\n",
+        "<!DOCTYPE nzb [\n",
+        "    <!ELEMENT nzb ANY>\n",
+        r#"    <!ENTITY x "a]b>c">"#, "\n",
+        "]>\n",
+        "<nzb></nzb>",
+    ))]
     #[case::non_nzb(r#"<!DOCTYPE html><nzb></nzb>"#)]
     #[case::prefix_trick(r#"<!DOCTYPE nzbfoo><nzb></nzb>"#)]
     #[case::duplicate(r#"<!DOCTYPE nzb><!DOCTYPE nzb><nzb></nzb>"#)]
@@ -495,7 +431,7 @@ mod tests {
     #[case::form_feed_in_public_quote("<!DOCTYPE nzb PUBLIC \"a\x0cb\" \"c\"><nzb></nzb>")]
     #[case::unclosed_bracket_block(r#"<!DOCTYPE nzb [ <!ELEMENT nzb ANY>"#)]
     #[case::unclosed_comment_in_bracket_block("<!DOCTYPE nzb [ <!-- unclosed 🦀 ]>")]
-    #[case::unclosed_quote("<!DOCTYPE nzb \"unclosed 🦀")]
+    #[case::unclosed_quote(r#"<!DOCTYPE nzb "unclosed 🦀"#)]
     fn test_strip_headers_rejects_invalid_doctype(#[case] input: &str) {
         assert_eq!(strip_headers(input), Err(NzbParseError::InvalidDoctype));
         assert_eq!(parse_document(input).unwrap_err(), NzbParseError::InvalidDoctype);

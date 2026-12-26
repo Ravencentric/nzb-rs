@@ -324,15 +324,21 @@ impl<'a> IntoIterator for &Segments<'a> {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::testing::segments;
 
-    #[test]
-    fn test_segment_validation() {
-        assert_eq!(Segment::new(0, 100, "id@example"), Err(SegmentError::ZeroNumber));
-        assert_eq!(Segment::new(1, 100, ""), Err(SegmentError::EmptyMessageId));
-        assert_eq!(Segment::new(1, 100, "   \t\n "), Err(SegmentError::EmptyMessageId));
+    #[rstest]
+    #[case::zero_number(0, "id@example", SegmentError::ZeroNumber)]
+    #[case::empty_message_id(1, "", SegmentError::EmptyMessageId)]
+    #[case::whitespace_message_id(1, "   \t\n ", SegmentError::EmptyMessageId)]
+    fn test_segment_new_rejects_invalid(#[case] number: u32, #[case] message_id: &str, #[case] expected: SegmentError) {
+        assert_eq!(Segment::new(number, 100, message_id), Err(expected));
+    }
 
+    #[test]
+    fn test_segment_new_trims_message_id_and_allows_zero_size() {
         let zero_size = Segment::new(1, 0, "  id@example  ").unwrap();
         assert_eq!(zero_size.number(), 1);
         assert_eq!(zero_size.size(), 0);
@@ -347,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn test_segments_view_complete_and_duplicates() {
+    fn test_segments_view_accessors_and_conversions() {
         let segs = segments([1, 2, 2, 3]);
         let view = Segments::new(&segs);
 
@@ -360,74 +366,108 @@ mod tests {
         assert_eq!(view[0].number(), 1);
         assert_eq!(view[1..3].len(), 2);
         assert_eq!(view.as_ref(), segs.as_slice());
+
         let seg_slice: &[Segment] = view.into();
         assert_eq!(seg_slice, segs.as_slice());
         assert_eq!(view.into_iter().count(), 4);
-        assert!(view.gaps().is_empty());
-        assert_eq!(view.gaps().total(), 0);
-        assert_eq!(view.gaps().to_string(), "");
-        assert_eq!(
-            view.gaps().iter().collect::<Vec<_>>(),
-            Vec::<RangeInclusive<u32>>::new()
-        );
+    }
+
+    struct ExpectedGaps<'a> {
+        ranges: &'a [(u32, u32)],
+        total: u32,
+        display: &'a str,
+    }
+
+    #[rstest]
+    #[case::complete_with_duplicates(
+        &[1, 2, 2, 3],
+        ExpectedGaps {
+            ranges: &[],
+            total: 0,
+            display: "",
+        }
+    )]
+    #[case::missing_start_and_middle(
+        &[3, 4, 7],
+        ExpectedGaps {
+            ranges: &[(1, 2), (5, 6)],
+            total: 4,
+            display: "1-2, 5-6",
+        }
+    )]
+    #[case::duplicate_masked_gap(
+        &[1, 2, 2, 4],
+        ExpectedGaps {
+            ranges: &[(3, 3)],
+            total: 1,
+            display: "3",
+        }
+    )]
+    #[case::adversarial_u32_max(
+        &[u32::MAX, u32::MAX],
+        ExpectedGaps {
+            ranges: &[(1, u32::MAX - 1)],
+            total: u32::MAX - 1,
+            display: "1-4294967294",
+        }
+    )]
+    fn test_gaps(#[case] numbers: &[u32], #[case] expected: ExpectedGaps<'_>) {
+        let segs = segments(numbers.iter().copied());
+        let gaps = Segments::new(&segs).gaps();
+
+        assert_eq!(gaps.is_empty(), expected.ranges.is_empty());
+        assert_eq!(gaps.total(), expected.total);
+        assert_eq!(gaps.to_string(), expected.display);
+
+        let expected_ranges: Vec<RangeInclusive<u32>> = expected
+            .ranges
+            .iter()
+            .map(|&(start, last)| RangeInclusive::from(start..=last))
+            .collect();
+        assert_eq!(gaps.iter().collect::<Vec<_>>(), expected_ranges);
+        assert_eq!(gaps.into_iter().collect::<Vec<_>>(), expected_ranges);
+        assert_eq!((&gaps).into_iter().collect::<Vec<_>>(), expected_ranges);
     }
 
     #[test]
-    fn test_segments_view_gaps_and_duplicate_masked_gap() {
-        // Missing at start and middle.
+    fn test_gaps_semantic_eq_and_ord() {
         let gapped = segments([3, 4, 7]);
-        let view = Segments::new(&gapped);
-        let gaps = view.gaps();
-        assert!(!gaps.is_empty());
-        assert_eq!(gaps.total(), 4);
-        assert_eq!(gaps.to_string(), "1-2, 5-6");
-        let collected: Vec<_> = gaps.into_iter().collect();
-        assert_eq!(
-            collected,
-            vec![RangeInclusive::from(1..=2), RangeInclusive::from(5..=6)]
-        );
-        assert_eq!(gaps.iter().flatten().collect::<Vec<_>>(), vec![1, 2, 5, 6]);
-
-        // Duplicate masks the naive `last().number() == len()` check: len is 4, last is 4, but 3 is missing.
         let masked = segments([1, 2, 2, 4]);
-        let masked_gaps = Segments::new(&masked).gaps();
-        assert!(!masked_gaps.is_empty());
-        assert_eq!(masked_gaps.total(), 1);
-        assert_eq!(masked_gaps.to_string(), "3");
-        let collected: Vec<_> = (&masked_gaps).into_iter().collect();
-        assert_eq!(collected, vec![RangeInclusive::from(3..=3)]);
-
-        // Semantic equality: different underlying segments yielding the same gaps are equal.
         let unmasked = segments([1, 2, 4]);
-        assert_eq!(masked_gaps, Segments::new(&unmasked).gaps());
-        assert!(gaps < masked_gaps);
 
-        // Adversarial huge segment number yields a single gap rather than billions of items.
-        let huge = segments([u32::MAX, u32::MAX]);
-        let huge_gaps = Segments::new(&huge).gaps();
-        assert!(!huge_gaps.is_empty());
-        assert_eq!(huge_gaps.total(), u32::MAX - 1);
-        let collected: Vec<_> = huge_gaps.iter().collect();
-        assert_eq!(collected, vec![RangeInclusive::from(1..=u32::MAX - 1)]);
+        let gapped_gaps = Segments::new(&gapped).gaps();
+        let masked_gaps = Segments::new(&masked).gaps();
+        let unmasked_gaps = Segments::new(&unmasked).gaps();
+
+        // Different underlying segments yielding the same gaps are equal.
+        assert_eq!(masked_gaps, unmasked_gaps);
+        assert!(gapped_gaps < masked_gaps);
+        assert_eq!(gapped_gaps.iter().flatten().collect::<Vec<_>>(), [1, 2, 5, 6]);
+    }
+
+    #[cfg(feature = "serde")]
+    #[rstest]
+    #[case::zero_number(
+        r#"{
+            "size": 100,
+            "number": 0,
+            "message_id": "id@example"
+        }"#
+    )]
+    #[case::blank_message_id(
+        r#"{
+            "size": 100,
+            "number": 1,
+            "message_id": "   "
+        }"#
+    )]
+    fn test_segment_serde_rejects_invalid(#[case] json: &str) {
+        assert!(serde_json::from_str::<Segment>(json).is_err());
     }
 
     #[cfg(feature = "serde")]
     #[test]
-    fn test_segment_serde_validation() {
-        let zero_number = r#"{
-            "size": 100,
-            "number": 0,
-            "message_id": "id@example"
-        }"#;
-        assert!(serde_json::from_str::<Segment>(zero_number).is_err());
-
-        let blank_id = r#"{
-            "size": 100,
-            "number": 1,
-            "message_id": "   "
-        }"#;
-        assert!(serde_json::from_str::<Segment>(blank_id).is_err());
-
+    fn test_segment_serde_trims_message_id() {
         let padded = r#"{
             "size": 100,
             "number": 2,
