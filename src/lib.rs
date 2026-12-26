@@ -10,6 +10,8 @@ mod nzb;
 mod parser;
 mod segment;
 mod subject;
+#[cfg(test)]
+mod testing;
 mod xml;
 
 pub use jiff::Timestamp;

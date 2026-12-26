@@ -244,61 +244,18 @@ impl FusedIterator for GapsIter<'_> {}
 
 #[cfg(test)]
 mod tests {
-    use jiff::Timestamp;
-
-    use super::*;
+    use crate::testing::TestFile;
     use crate::{Meta, Nzb};
-
-    const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
-
-    struct TestFile<'a> {
-        poster: &'a str,
-        subject: &'a str,
-        groups: &'a [&'a str],
-    }
-
-    impl Default for TestFile<'_> {
-        fn default() -> Self {
-            Self {
-                poster: "poster",
-                subject: r#""file.bin""#,
-                groups: &["g"],
-            }
-        }
-    }
-
-    impl TestFile<'_> {
-        fn build(self) -> File {
-            let seg = Segment::new(1, 100, "id@example").unwrap();
-            File::new(self.poster, TS, self.subject, self.groups.iter().copied(), [seg]).unwrap()
-        }
-    }
 
     #[test]
     fn test_names_double_ended_clone_and_fused() {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                TestFile {
-                    subject: r#"[1/4] - "a.mkv""#,
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: "[2/4] - no filename here",
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: r#"[3/4] - "b.mkv""#,
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: r#"[4/4] - "c.mkv""#,
-                    ..Default::default()
-                }
-                .build(),
+                TestFile::new(r#"[1/4] - "a.mkv""#).build(),
+                TestFile::new("[2/4] - no filename here").build(),
+                TestFile::new(r#"[3/4] - "b.mkv""#).build(),
+                TestFile::new(r#"[4/4] - "c.mkv""#).build(),
             ],
         )
         .unwrap();
@@ -318,36 +275,26 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                TestFile {
-                    poster: "z-poster",
-                    subject: r#"[1/5] - "a.mkv""#,
-                    groups: &["g.b", "g.a"],
-                }
-                .build(),
-                TestFile {
-                    poster: "a-poster",
-                    subject: r#"[2/5] - "b.mkv""#,
-                    groups: &["g.c", "g.a"],
-                }
-                .build(),
-                TestFile {
-                    poster: "z-poster",
-                    subject: r#"[3/5] - "c.mkv""#,
-                    groups: &["g.b", "g.a"],
-                }
-                .build(),
-                TestFile {
-                    poster: "z-poster",
-                    subject: r#"[4/5] - "d.mkv""#,
-                    groups: &["g.b", "g.a"],
-                }
-                .build(),
-                TestFile {
-                    poster: "m-poster",
-                    subject: r#"[5/5] - "e.mkv""#,
-                    groups: &["g.a"],
-                }
-                .build(),
+                TestFile::new(r#"[1/5] - "a.mkv""#)
+                    .poster("z-poster")
+                    .groups(&["g.b", "g.a"])
+                    .build(),
+                TestFile::new(r#"[2/5] - "b.mkv""#)
+                    .poster("a-poster")
+                    .groups(&["g.c", "g.a"])
+                    .build(),
+                TestFile::new(r#"[3/5] - "c.mkv""#)
+                    .poster("z-poster")
+                    .groups(&["g.b", "g.a"])
+                    .build(),
+                TestFile::new(r#"[4/5] - "d.mkv""#)
+                    .poster("z-poster")
+                    .groups(&["g.b", "g.a"])
+                    .build(),
+                TestFile::new(r#"[5/5] - "e.mkv""#)
+                    .poster("m-poster")
+                    .group("g.a")
+                    .build(),
             ],
         )
         .unwrap();

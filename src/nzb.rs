@@ -602,62 +602,25 @@ impl<'a> IntoIterator for &Par2<'a> {
 mod tests {
     use std::fs;
 
-    use jiff::Timestamp;
     use rstest::rstest;
 
     use super::*;
-    use crate::Segment;
-
-    const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
-
-    struct TestFile<'a> {
-        poster: &'a str,
-        subject: &'a str,
-        group: &'a str,
-        size: u32,
-    }
-
-    impl Default for TestFile<'_> {
-        fn default() -> Self {
-            Self {
-                poster: "poster",
-                subject: r#""file.bin""#,
-                group: "g",
-                size: 100,
-            }
-        }
-    }
-
-    impl TestFile<'_> {
-        fn build(self) -> File {
-            let seg = Segment::new(1, self.size, "id@example").unwrap();
-            File::new(self.poster, TS, self.subject, [self.group], [seg]).unwrap()
-        }
-    }
+    use crate::testing::TestFile;
 
     #[test]
     fn test_primary_picks_first_largest_on_size_tie() {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                TestFile {
-                    subject: r#"[1/3] - "movie.part01.rar" yEnc (1/1) 500"#,
-                    size: 500,
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: r#"[2/3] - "movie.part02.rar" yEnc (1/1) 500"#,
-                    size: 500,
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: r#"[3/3] - "movie.part03.rar" yEnc (1/1) 200"#,
-                    size: 200,
-                    ..Default::default()
-                }
-                .build(),
+                TestFile::new(r#"[1/3] - "movie.part01.rar" yEnc (1/1) 500"#)
+                    .size(500)
+                    .build(),
+                TestFile::new(r#"[2/3] - "movie.part02.rar" yEnc (1/1) 500"#)
+                    .size(500)
+                    .build(),
+                TestFile::new(r#"[3/3] - "movie.part03.rar" yEnc (1/1) 200"#)
+                    .size(200)
+                    .build(),
             ],
         )
         .unwrap();
@@ -670,18 +633,8 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                TestFile {
-                    subject: r#""movie.mkv""#,
-                    size: 0,
-                    ..Default::default()
-                }
-                .build(),
-                TestFile {
-                    subject: r#""movie.par2""#,
-                    size: 0,
-                    ..Default::default()
-                }
-                .build(),
+                TestFile::new(r#""movie.mkv""#).size(0).build(),
+                TestFile::new(r#""movie.par2""#).size(0).build(),
             ],
         )
         .unwrap();
@@ -735,34 +688,26 @@ mod tests {
 
     #[test]
     fn test_nzb_new_validation_partitioning_and_par2_view() {
-        let par2_first = TestFile {
-            poster: "p-par",
-            subject: r#"[1/4] - "movie.par2""#,
-            group: "g.par",
-            size: 100,
-        }
-        .build();
-        let par2_vol = TestFile {
-            poster: "p-par",
-            subject: r#"[3/4] - "movie.vol00+01.par2""#,
-            group: "g.par",
-            size: 200,
-        }
-        .build();
-        let mkv = TestFile {
-            poster: "p-main",
-            subject: r#"[4/4] - "movie.mkv""#,
-            group: "g.main",
-            size: 1000,
-        }
-        .build();
-        let nfo = TestFile {
-            poster: "p-nfo",
-            subject: r#"[2/4] - "movie.nfo""#,
-            group: "g.nfo",
-            size: 50,
-        }
-        .build();
+        let par2_first = TestFile::new(r#"[1/4] - "movie.par2""#)
+            .poster("p-par")
+            .group("g.par")
+            .size(100)
+            .build();
+        let par2_vol = TestFile::new(r#"[3/4] - "movie.vol00+01.par2""#)
+            .poster("p-par")
+            .group("g.par")
+            .size(200)
+            .build();
+        let mkv = TestFile::new(r#"[4/4] - "movie.mkv""#)
+            .poster("p-main")
+            .group("g.main")
+            .size(1000)
+            .build();
+        let nfo = TestFile::new(r#"[2/4] - "movie.nfo""#)
+            .poster("p-nfo")
+            .group("g.nfo")
+            .size(50)
+            .build();
 
         assert_eq!(Nzb::new(Meta::new(), []), Err(NzbError::MissingFiles));
         assert_eq!(
@@ -842,12 +787,7 @@ mod tests {
 
     #[test]
     fn test_empty_par2_view() {
-        let mkv = TestFile {
-            subject: r#""movie.mkv""#,
-            size: 500,
-            ..Default::default()
-        }
-        .build();
+        let mkv = TestFile::new(r#""movie.mkv""#).size(500).build();
         let nzb = Nzb::new(Meta::new(), [mkv]).unwrap();
 
         let par2 = nzb.par2();
@@ -894,14 +834,9 @@ mod tests {
         false
     )]
     fn test_files_is_rar(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
-        let files = entries.iter().map(|&(subject, size)| {
-            TestFile {
-                subject,
-                size,
-                ..Default::default()
-            }
-            .build()
-        });
+        let files = entries
+            .iter()
+            .map(|&(subject, size)| TestFile::new(subject).size(size).build());
         let nzb = Nzb::new(Meta::new(), files).unwrap();
         assert_eq!(nzb.files().is_rar(), expected);
     }
@@ -966,14 +901,9 @@ mod tests {
         false
     )]
     fn test_files_is_obfuscated(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
-        let files = entries.iter().map(|&(subject, size)| {
-            TestFile {
-                subject,
-                size,
-                ..Default::default()
-            }
-            .build()
-        });
+        let files = entries
+            .iter()
+            .map(|&(subject, size)| TestFile::new(subject).size(size).build());
         let nzb = Nzb::new(Meta::new(), files).unwrap();
         assert_eq!(nzb.files().is_obfuscated(), expected);
     }

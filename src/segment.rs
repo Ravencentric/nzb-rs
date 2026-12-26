@@ -327,10 +327,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-
-    fn seg(number: u32) -> Segment {
-        Segment::new(number, 100, format!("id{number}@example")).unwrap()
-    }
+    use crate::testing::seg;
 
     #[rstest]
     #[case::zero_number(0, "id@example", SegmentError::ZeroNumber)]
