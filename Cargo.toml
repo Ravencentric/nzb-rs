@@ -1,45 +1,51 @@
 [package]
 name = "nzb-rs"
 version = "0.6.0"
-description = "A spec compliant parser for NZB files"
-readme = "README.md"
-license = "MIT OR Apache-2.0"
 edition = "2024"
 rust-version = "1.100"
-keywords = ["nzb", "usenet", "parser"]
-categories = ["parser-implementations", "parsing"]
-repository = "https://github.com/Ravencentric/nzb-rs"
+description = "A spec compliant parser for NZB files"
 documentation = "https://docs.rs/nzb-rs"
+readme = "README.md"
+repository = "https://github.com/Ravencentric/nzb-rs"
+license = "MIT OR Apache-2.0"
+keywords = ["nzb", "parser", "usenet"]
+categories = ["parser-implementations", "parsing"]
 
-[dependencies]
-flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"], optional = true }
-jiff = { version = "1.1.1", default-features = false, features = ["std"] }
-roxmltree = "0.21.1"
-serde = { version = "1.0", optional = true, features = ["derive"] }
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = ["gzip"]
 gzip = ["dep:flate2"]
 serde = ["dep:serde", "jiff/serde"]
 
-[package.metadata.docs.rs]
-all-features = true
+[dependencies]
+flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"], optional = true }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+roxmltree = "0.21.1"
+serde = { version = "1.0", features = ["derive"], optional = true }
+
+[dev-dependencies]
+proptest = "1.12.0"
+regex = "1.12.3"
+rstest = "0.26.1"
+serde_json = "1.0.149"
 
 [lints.rust]
-unsafe_code = "forbid"
+elided_lifetimes_in_paths = "warn"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
-elided_lifetimes_in_paths = "warn"
+unsafe_code = "forbid"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 
 # Restriction lints (not in pedantic or default Clippy)
 dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
 todo = "warn"
 unimplemented = "warn"
-print_stdout = "warn"
-print_stderr = "warn"
 
 # Intentional API/style overrides for pedantic
 assert_is_empty = "allow"
@@ -47,9 +53,3 @@ cast_precision_loss = "allow"
 missing_panics_doc = "allow"
 needless_raw_string_hashes = "allow"
 trivially_copy_pass_by_ref = "allow"
-
-[dev-dependencies]
-proptest = "1.12.0"
-regex = "1.12.3"
-rstest = "0.26.1"
-serde_json = "1.0.149"
