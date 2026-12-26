@@ -251,9 +251,27 @@ mod tests {
 
     const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
-    fn make_file(poster: &str, subject: &str, groups: &[&str]) -> File {
-        let seg = Segment::new(1, 100, "id@example").unwrap();
-        File::new(poster, TS, subject, groups.iter().copied(), [seg]).unwrap()
+    struct TestFile<'a> {
+        poster: &'a str,
+        subject: &'a str,
+        groups: &'a [&'a str],
+    }
+
+    impl Default for TestFile<'_> {
+        fn default() -> Self {
+            Self {
+                poster: "poster",
+                subject: r#""file.bin""#,
+                groups: &["g"],
+            }
+        }
+    }
+
+    impl TestFile<'_> {
+        fn build(self) -> File {
+            let seg = Segment::new(1, 100, "id@example").unwrap();
+            File::new(self.poster, TS, self.subject, self.groups.iter().copied(), [seg]).unwrap()
+        }
     }
 
     #[test]
@@ -261,10 +279,26 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("p", r#"[1/4] - "a.mkv""#, &["g"]),
-                make_file("p", "[2/4] - no filename here", &["g"]),
-                make_file("p", r#"[3/4] - "b.mkv""#, &["g"]),
-                make_file("p", r#"[4/4] - "c.mkv""#, &["g"]),
+                TestFile {
+                    subject: r#"[1/4] - "a.mkv""#,
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: "[2/4] - no filename here",
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: r#"[3/4] - "b.mkv""#,
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: r#"[4/4] - "c.mkv""#,
+                    ..Default::default()
+                }
+                .build(),
             ],
         )
         .unwrap();
@@ -284,11 +318,36 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("z-poster", r#"[1/5] - "a.mkv""#, &["g.b", "g.a"]),
-                make_file("a-poster", r#"[2/5] - "b.mkv""#, &["g.c", "g.a"]),
-                make_file("z-poster", r#"[3/5] - "c.mkv""#, &["g.b", "g.a"]),
-                make_file("z-poster", r#"[4/5] - "d.mkv""#, &["g.b", "g.a"]),
-                make_file("m-poster", r#"[5/5] - "e.mkv""#, &["g.a"]),
+                TestFile {
+                    poster: "z-poster",
+                    subject: r#"[1/5] - "a.mkv""#,
+                    groups: &["g.b", "g.a"],
+                }
+                .build(),
+                TestFile {
+                    poster: "a-poster",
+                    subject: r#"[2/5] - "b.mkv""#,
+                    groups: &["g.c", "g.a"],
+                }
+                .build(),
+                TestFile {
+                    poster: "z-poster",
+                    subject: r#"[3/5] - "c.mkv""#,
+                    groups: &["g.b", "g.a"],
+                }
+                .build(),
+                TestFile {
+                    poster: "z-poster",
+                    subject: r#"[4/5] - "d.mkv""#,
+                    groups: &["g.b", "g.a"],
+                }
+                .build(),
+                TestFile {
+                    poster: "m-poster",
+                    subject: r#"[5/5] - "e.mkv""#,
+                    groups: &["g.a"],
+                }
+                .build(),
             ],
         )
         .unwrap();

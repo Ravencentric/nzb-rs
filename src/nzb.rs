@@ -610,9 +610,29 @@ mod tests {
 
     const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
-    fn make_file(poster: &str, subject: &str, group: &str, size: u32) -> File {
-        let seg = Segment::new(1, size, "id@example").unwrap();
-        File::new(poster, TS, subject, [group], [seg]).unwrap()
+    struct TestFile<'a> {
+        poster: &'a str,
+        subject: &'a str,
+        group: &'a str,
+        size: u32,
+    }
+
+    impl Default for TestFile<'_> {
+        fn default() -> Self {
+            Self {
+                poster: "poster",
+                subject: r#""file.bin""#,
+                group: "g",
+                size: 100,
+            }
+        }
+    }
+
+    impl TestFile<'_> {
+        fn build(self) -> File {
+            let seg = Segment::new(1, self.size, "id@example").unwrap();
+            File::new(self.poster, TS, self.subject, [self.group], [seg]).unwrap()
+        }
     }
 
     #[test]
@@ -620,9 +640,24 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("poster", r#"[1/3] - "movie.part01.rar" yEnc (1/1) 500"#, "g", 500),
-                make_file("poster", r#"[2/3] - "movie.part02.rar" yEnc (1/1) 500"#, "g", 500),
-                make_file("poster", r#"[3/3] - "movie.part03.rar" yEnc (1/1) 200"#, "g", 200),
+                TestFile {
+                    subject: r#"[1/3] - "movie.part01.rar" yEnc (1/1) 500"#,
+                    size: 500,
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: r#"[2/3] - "movie.part02.rar" yEnc (1/1) 500"#,
+                    size: 500,
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: r#"[3/3] - "movie.part03.rar" yEnc (1/1) 200"#,
+                    size: 200,
+                    ..Default::default()
+                }
+                .build(),
             ],
         )
         .unwrap();
@@ -635,8 +670,18 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("poster", r#""movie.mkv""#, "g", 0),
-                make_file("poster", r#""movie.par2""#, "g", 0),
+                TestFile {
+                    subject: r#""movie.mkv""#,
+                    size: 0,
+                    ..Default::default()
+                }
+                .build(),
+                TestFile {
+                    subject: r#""movie.par2""#,
+                    size: 0,
+                    ..Default::default()
+                }
+                .build(),
             ],
         )
         .unwrap();
@@ -690,10 +735,34 @@ mod tests {
 
     #[test]
     fn test_nzb_new_validation_partitioning_and_par2_view() {
-        let par2_first = make_file("p-par", r#"[1/4] - "movie.par2""#, "g.par", 100);
-        let par2_vol = make_file("p-par", r#"[3/4] - "movie.vol00+01.par2""#, "g.par", 200);
-        let mkv = make_file("p-main", r#"[4/4] - "movie.mkv""#, "g.main", 1000);
-        let nfo = make_file("p-nfo", r#"[2/4] - "movie.nfo""#, "g.nfo", 50);
+        let par2_first = TestFile {
+            poster: "p-par",
+            subject: r#"[1/4] - "movie.par2""#,
+            group: "g.par",
+            size: 100,
+        }
+        .build();
+        let par2_vol = TestFile {
+            poster: "p-par",
+            subject: r#"[3/4] - "movie.vol00+01.par2""#,
+            group: "g.par",
+            size: 200,
+        }
+        .build();
+        let mkv = TestFile {
+            poster: "p-main",
+            subject: r#"[4/4] - "movie.mkv""#,
+            group: "g.main",
+            size: 1000,
+        }
+        .build();
+        let nfo = TestFile {
+            poster: "p-nfo",
+            subject: r#"[2/4] - "movie.nfo""#,
+            group: "g.nfo",
+            size: 50,
+        }
+        .build();
 
         assert_eq!(Nzb::new(Meta::new(), []), Err(NzbError::MissingFiles));
         assert_eq!(
@@ -773,7 +842,12 @@ mod tests {
 
     #[test]
     fn test_empty_par2_view() {
-        let mkv = make_file("poster", r#""movie.mkv""#, "g", 500);
+        let mkv = TestFile {
+            subject: r#""movie.mkv""#,
+            size: 500,
+            ..Default::default()
+        }
+        .build();
         let nzb = Nzb::new(Meta::new(), [mkv]).unwrap();
 
         let par2 = nzb.par2();
@@ -820,9 +894,14 @@ mod tests {
         false
     )]
     fn test_files_is_rar(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
-        let files = entries
-            .iter()
-            .map(|&(subject, size)| make_file("poster", subject, "g", size));
+        let files = entries.iter().map(|&(subject, size)| {
+            TestFile {
+                subject,
+                size,
+                ..Default::default()
+            }
+            .build()
+        });
         let nzb = Nzb::new(Meta::new(), files).unwrap();
         assert_eq!(nzb.files().is_rar(), expected);
     }
@@ -887,9 +966,14 @@ mod tests {
         false
     )]
     fn test_files_is_obfuscated(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
-        let files = entries
-            .iter()
-            .map(|&(subject, size)| make_file("poster", subject, "g", size));
+        let files = entries.iter().map(|&(subject, size)| {
+            TestFile {
+                subject,
+                size,
+                ..Default::default()
+            }
+            .build()
+        });
         let nzb = Nzb::new(Meta::new(), files).unwrap();
         assert_eq!(nzb.files().is_obfuscated(), expected);
     }
