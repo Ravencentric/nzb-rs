@@ -397,25 +397,25 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::testing::{TS, TestFile, seg};
+    use crate::testing::{TIMESTAMP, TestFile, segment};
 
     #[test]
     fn test_file_validation_and_normalization() {
         assert_eq!(
-            File::new("poster", TS, "sub", ["   ", ""], [seg(1)]),
+            File::new("poster", TIMESTAMP, "sub", ["   ", ""], [segment(1)]),
             Err(FileError::MissingGroups)
         );
         assert_eq!(
-            File::new("poster", TS, "sub", ["alt.binaries.test"], []),
+            File::new("poster", TIMESTAMP, "sub", ["alt.binaries.test"], []),
             Err(FileError::MissingSegments)
         );
 
         let file = File::new(
             "",
-            TS,
+            TIMESTAMP,
             "",
             [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
-            [seg(2), seg(1)],
+            [segment(2), segment(1)],
         )
         .unwrap();
 

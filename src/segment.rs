@@ -327,7 +327,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::testing::seg;
+    use crate::testing::segment;
 
     #[rstest]
     #[case::zero_number(0, "id@example", SegmentError::ZeroNumber)]
@@ -355,10 +355,10 @@ mod tests {
     #[test]
     fn test_segments_view_accessors_and_conversions() {
         let segs = [
-            seg(1),
+            segment(1),
             Segment::new(2, 100, "id2a@example").unwrap(),
             Segment::new(2, 100, "id2b@example").unwrap(),
-            seg(3),
+            segment(3),
         ];
         let view = Segments::new(&segs);
 
@@ -440,14 +440,14 @@ mod tests {
 
     #[test]
     fn test_gaps_semantic_eq_and_ord() {
-        let gapped = [seg(3), seg(4), seg(7)];
+        let gapped = [segment(3), segment(4), segment(7)];
         let masked = [
-            seg(1),
+            segment(1),
             Segment::new(2, 100, "id2a@example").unwrap(),
             Segment::new(2, 100, "id2b@example").unwrap(),
-            seg(4),
+            segment(4),
         ];
-        let unmasked = [seg(1), seg(2), seg(4)];
+        let unmasked = [segment(1), segment(2), segment(4)];
 
         let gapped_gaps = Segments::new(&gapped).gaps();
         let masked_gaps = Segments::new(&masked).gaps();

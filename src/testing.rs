@@ -4,9 +4,9 @@ use jiff::Timestamp;
 
 use crate::{File, Segment};
 
-pub const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
+pub const TIMESTAMP: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
-pub fn seg(number: u32) -> Segment {
+pub fn segment(number: u32) -> Segment {
     Segment::new(number, 100, format!("id{number}@example")).unwrap()
 }
 
@@ -58,6 +58,6 @@ impl<'a> TestFile<'a> {
 
     pub fn build(self) -> File {
         let seg = Segment::new(1, self.size, "id@example").unwrap();
-        File::new(self.poster, TS, self.subject.as_ref(), self.groups, [seg]).unwrap()
+        File::new(self.poster, TIMESTAMP, self.subject.as_ref(), self.groups, [seg]).unwrap()
     }
 }
