@@ -1,49 +1,74 @@
-use std::{
-    io,
-    path::{Path, PathBuf},
-    str::Utf8Error,
-};
-
-use thiserror::Error;
+use std::error::Error;
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::str::Utf8Error;
 
 /// Represents errors that can occur when constructing a [`Segment`](crate::Segment).
-#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SegmentError {
     /// Indicates that the segment sequence number is zero.
-    #[error("The segment number must be greater than zero.")]
     ZeroNumber,
 
     /// Indicates that the segment `Message-ID` is empty or whitespace-only.
-    #[error("The segment Message-ID cannot be empty or whitespace-only.")]
     EmptyMessageId,
 }
 
+impl fmt::Display for SegmentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ZeroNumber => f.write_str("The segment number must be greater than zero."),
+            Self::EmptyMessageId => f.write_str("The segment Message-ID cannot be empty or whitespace-only."),
+        }
+    }
+}
+
+impl Error for SegmentError {}
+
 /// Represents errors that can occur when constructing a [`File`](crate::File).
-#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FileError {
     /// Indicates that no valid Usenet groups were provided.
-    #[error("A file must belong to at least one valid Usenet group.")]
     MissingGroups,
 
     /// Indicates that no segments were provided.
-    #[error("A file must contain at least one segment.")]
     MissingSegments,
 }
 
+impl fmt::Display for FileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingGroups => f.write_str("A file must belong to at least one valid Usenet group."),
+            Self::MissingSegments => f.write_str("A file must contain at least one segment."),
+        }
+    }
+}
+
+impl Error for FileError {}
+
 /// Represents errors that can occur when constructing an [`Nzb`](crate::Nzb).
-#[derive(Error, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NzbError {
     /// Indicates that no files were provided.
-    #[error("An NZB must contain at least one file.")]
     MissingFiles,
 
     /// Indicates that all provided files are `.par2` files.
-    #[error(
-        "An NZB cannot contain only `.par2` files. \
-        It must include at least one non-`.par2` file."
-    )]
     OnlyPar2Files,
 }
+
+impl fmt::Display for NzbError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingFiles => f.write_str("An NZB must contain at least one file."),
+            Self::OnlyPar2Files => f.write_str(
+                "An NZB cannot contain only `.par2` files. \
+                It must include at least one non-`.par2` file.",
+            ),
+        }
+    }
+}
+
+impl Error for NzbError {}
 
 /// Represents the required attributes of a `<file>` element in an NZB document.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -56,37 +81,32 @@ pub enum FileAttributeKind {
     Subject,
 }
 
-impl std::fmt::Display for FileAttributeKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for FileAttributeKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Poster => write!(f, "poster"),
-            Self::Date => write!(f, "date"),
-            Self::Subject => write!(f, "subject"),
+            Self::Poster => f.write_str("poster"),
+            Self::Date => f.write_str("date"),
+            Self::Subject => f.write_str("subject"),
         }
     }
 }
 
 /// Represents errors that can occur during the parsing of an NZB document.
-#[derive(Error, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NzbParseError {
     /// Indicates that the NZB document is not valid XML and could not be parsed.
-    #[error("The NZB document is not valid XML and could not be parsed: {0}")]
     XmlSyntax(String),
 
     /// Indicates that the NZB document has an invalid or unsupported XML declaration.
-    #[error("The NZB document has an invalid or unsupported XML declaration.")]
     InvalidXmlDeclaration,
 
     /// Indicates that the NZB document has an invalid or unsupported `DOCTYPE` declaration.
-    #[error("The NZB document has an invalid or unsupported DOCTYPE declaration.")]
     InvalidDoctype,
 
     /// Indicates that the XML root element is not `'nzb'`.
-    #[error("The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.")]
     InvalidRootElement,
 
     /// Indicates an invalid or missing required attribute in a `'file'` element.
-    #[error("Invalid or missing required attribute '{kind}' in 'file' element at index {index}.")]
     InvalidFileAttribute {
         /// The attribute that was invalid or missing.
         kind: FileAttributeKind,
@@ -95,39 +115,66 @@ pub enum NzbParseError {
     },
 
     /// Indicates an invalid or missing `'groups'` element within a `'file'` element.
-    #[error(
-        "Invalid or missing 'groups' element in 'file' element at index {index}. \
-        Each 'file' element must contain at least one valid 'group' element."
-    )]
     MissingGroups {
         /// Zero-based index of the `'file'` element in the document.
         index: usize,
     },
 
     /// Indicates an invalid or missing `'segments'` element within a `'file'` element.
-    #[error(
-        "Invalid or missing 'segments' element in 'file' element at index {index}. \
-        Each 'file' element must contain at least one valid 'segment' element."
-    )]
     MissingSegments {
         /// Zero-based index of the `'file'` element in the document.
         index: usize,
     },
 
     /// Indicates that the NZB document contains no `'file'` elements.
-    #[error(
-        "Invalid or missing 'file' element in the NZB document. \
-        The NZB document must contain at least one valid 'file' element."
-    )]
     MissingFiles,
 
     /// Indicates that the NZB document contains only `.par2` files.
-    #[error(
-        "The NZB document contains only `.par2` files. \
-        It must include at least one non-`.par2` file."
-    )]
     OnlyPar2Files,
 }
+
+impl fmt::Display for NzbParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::XmlSyntax(err) => {
+                write!(f, "The NZB document is not valid XML and could not be parsed: {err}")
+            }
+            Self::InvalidXmlDeclaration => {
+                f.write_str("The NZB document has an invalid or unsupported XML declaration.")
+            }
+            Self::InvalidDoctype => f.write_str("The NZB document has an invalid or unsupported DOCTYPE declaration."),
+            Self::InvalidRootElement => f.write_str(
+                "The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.",
+            ),
+            Self::InvalidFileAttribute { kind, index } => {
+                write!(
+                    f,
+                    "Invalid or missing required attribute '{kind}' in 'file' element at index {index}."
+                )
+            }
+            Self::MissingGroups { index } => write!(
+                f,
+                "Invalid or missing 'groups' element in 'file' element at index {index}. \
+                Each 'file' element must contain at least one valid 'group' element."
+            ),
+            Self::MissingSegments { index } => write!(
+                f,
+                "Invalid or missing 'segments' element in 'file' element at index {index}. \
+                Each 'file' element must contain at least one valid 'segment' element."
+            ),
+            Self::MissingFiles => f.write_str(
+                "Invalid or missing 'file' element in the NZB document. \
+                The NZB document must contain at least one valid 'file' element.",
+            ),
+            Self::OnlyPar2Files => f.write_str(
+                "The NZB document contains only `.par2` files. \
+                It must include at least one non-`.par2` file.",
+            ),
+        }
+    }
+}
+
+impl Error for NzbParseError {}
 
 impl From<NzbError> for NzbParseError {
     fn from(err: NzbError) -> Self {
@@ -139,90 +186,105 @@ impl From<NzbError> for NzbParseError {
 }
 
 /// Represents errors that can occur when parsing an NZB from raw bytes.
-#[derive(Error, Debug)]
+#[derive(Debug)]
 pub enum NzbFromBytesError {
     /// Indicates that the input bytes are not valid UTF-8.
-    #[error("The NZB input is not valid UTF-8 and could not be decoded: {0}")]
-    Utf8(#[from] Utf8Error),
+    Utf8(Utf8Error),
 
     /// Indicates that Gzip decompression of the input failed.
-    #[error("The Gzip-compressed NZB input could not be decompressed: {0}")]
-    Gzip(#[source] io::Error),
+    Gzip(io::Error),
 
     /// Indicates that the input is Gzip-compressed, but the `gzip` feature is disabled.
-    #[error(
-        "The NZB input is Gzip-compressed, but the `gzip` feature is not enabled. \
-        Enable the `gzip` feature to parse compressed NZBs."
-    )]
     GzipUnsupported,
 
     /// Indicates that the NZB input (or its gzip-decompressed contents) exceeded the maximum allowed size.
-    #[error("The NZB input exceeds the maximum allowed size of {limit} bytes.")]
     SizeLimit {
         /// The maximum allowed size in bytes.
         limit: usize,
     },
 
     /// Indicates that the NZB document could not be parsed.
-    #[error("The NZB document could not be parsed: {0}")]
-    Parse(#[from] NzbParseError),
+    Parse(NzbParseError),
+}
+
+impl fmt::Display for NzbFromBytesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Utf8(err) => {
+                write!(f, "The NZB input is not valid UTF-8 and could not be decoded: {err}")
+            }
+            Self::Gzip(err) => {
+                write!(f, "The Gzip-compressed NZB input could not be decompressed: {err}")
+            }
+            Self::GzipUnsupported => f.write_str(
+                "The NZB input is Gzip-compressed, but the `gzip` feature is not enabled. \
+                Enable the `gzip` feature to parse compressed NZBs.",
+            ),
+            Self::SizeLimit { limit } => {
+                write!(f, "The NZB input exceeds the maximum allowed size of {limit} bytes.")
+            }
+            Self::Parse(err) => write!(f, "The NZB document could not be parsed: {err}"),
+        }
+    }
+}
+
+impl Error for NzbFromBytesError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Utf8(err) => Some(err),
+            Self::Gzip(err) => Some(err),
+            Self::Parse(err) => Some(err),
+            Self::GzipUnsupported | Self::SizeLimit { .. } => None,
+        }
+    }
+}
+
+impl From<Utf8Error> for NzbFromBytesError {
+    fn from(err: Utf8Error) -> Self {
+        Self::Utf8(err)
+    }
+}
+
+impl From<NzbParseError> for NzbFromBytesError {
+    fn from(err: NzbParseError) -> Self {
+        Self::Parse(err)
+    }
 }
 
 /// Represents errors that can occur when loading and parsing an NZB from a file path.
-#[derive(Error, Debug)]
+#[derive(Debug)]
 pub enum NzbFromFileError {
     /// Indicates an I/O error while reading the NZB file.
-    #[error("The NZB file '{}' could not be read: {source}", path.display())]
     Io {
         /// The path to the file that was being accessed.
         path: PathBuf,
         /// The underlying I/O error.
-        #[source]
         source: io::Error,
     },
 
     /// Indicates that the file contents are not valid UTF-8.
-    #[error(
-        "The NZB file '{}' is not valid UTF-8 and could not be decoded: {source}",
-        path.display()
-    )]
     Utf8 {
         /// The path to the file.
         path: PathBuf,
         /// The underlying UTF-8 validation error.
-        #[source]
         source: Utf8Error,
     },
 
     /// Indicates that Gzip decompression of the file failed.
-    #[error(
-        "The Gzip-compressed NZB file '{}' could not be decompressed: {source}",
-        path.display()
-    )]
     Gzip {
         /// The path to the file.
         path: PathBuf,
         /// The underlying I/O error reported during Gzip decompression.
-        #[source]
         source: io::Error,
     },
 
     /// Indicates that the file is Gzip-compressed, but the `gzip` feature is disabled.
-    #[error(
-        "The NZB file '{}' is Gzip-compressed, but the `gzip` feature is not enabled. \
-        Enable the `gzip` feature to parse compressed NZBs.",
-        path.display()
-    )]
     GzipUnsupported {
         /// The path to the file.
         path: PathBuf,
     },
 
     /// Indicates that the NZB file (or its gzip-decompressed contents) exceeded the maximum allowed size.
-    #[error(
-        "The NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
-        path.display()
-    )]
     SizeLimit {
         /// The path to the file.
         path: PathBuf,
@@ -231,14 +293,57 @@ pub enum NzbFromFileError {
     },
 
     /// Indicates that the NZB file could not be parsed.
-    #[error("The NZB file '{}' could not be parsed: {source}", path.display())]
     Parse {
         /// The path to the file.
         path: PathBuf,
         /// The underlying NZB parsing error.
-        #[source]
         source: NzbParseError,
     },
+}
+
+impl fmt::Display for NzbFromFileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, source } => {
+                write!(f, "The NZB file '{}' could not be read: {source}", path.display())
+            }
+            Self::Utf8 { path, source } => write!(
+                f,
+                "The NZB file '{}' is not valid UTF-8 and could not be decoded: {source}",
+                path.display()
+            ),
+            Self::Gzip { path, source } => write!(
+                f,
+                "The Gzip-compressed NZB file '{}' could not be decompressed: {source}",
+                path.display()
+            ),
+            Self::GzipUnsupported { path } => write!(
+                f,
+                "The NZB file '{}' is Gzip-compressed, but the `gzip` feature is not enabled. \
+                Enable the `gzip` feature to parse compressed NZBs.",
+                path.display()
+            ),
+            Self::SizeLimit { path, limit } => write!(
+                f,
+                "The NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
+                path.display()
+            ),
+            Self::Parse { path, source } => {
+                write!(f, "The NZB file '{}' could not be parsed: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl Error for NzbFromFileError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io { source, .. } | Self::Gzip { source, .. } => Some(source),
+            Self::Utf8 { source, .. } => Some(source),
+            Self::Parse { source, .. } => Some(source),
+            Self::GzipUnsupported { .. } | Self::SizeLimit { .. } => None,
+        }
+    }
 }
 
 impl NzbFromFileError {
@@ -277,5 +382,60 @@ mod tests {
     #[case::only_par2_files(NzbError::OnlyPar2Files, NzbParseError::OnlyPar2Files)]
     fn test_from_nzb_error_for_nzb_parse_error(#[case] err: NzbError, #[case] expected: NzbParseError) {
         assert_eq!(NzbParseError::from(err), expected);
+    }
+
+    fn invalid_utf8_error() -> Utf8Error {
+        String::from_utf8(vec![0xff]).unwrap_err().utf8_error()
+    }
+
+    #[test]
+    fn test_from_bytes_error_source() {
+        let utf8 = NzbFromBytesError::from(invalid_utf8_error());
+        assert!(utf8.source().is_some());
+
+        let gzip = NzbFromBytesError::Gzip(io::Error::other("bad gzip"));
+        assert!(gzip.source().is_some());
+
+        let parse = NzbFromBytesError::from(NzbParseError::MissingFiles);
+        assert!(parse.source().is_some());
+
+        assert!(NzbFromBytesError::GzipUnsupported.source().is_none());
+        assert!(NzbFromBytesError::SizeLimit { limit: 10 }.source().is_none());
+    }
+
+    #[test]
+    fn test_from_file_error_source() {
+        let path = PathBuf::from("test.nzb");
+
+        let io_err = NzbFromFileError::Io {
+            path: path.clone(),
+            source: io::Error::other("io"),
+        };
+        assert!(io_err.source().is_some());
+
+        let utf8 = NzbFromFileError::Utf8 {
+            path: path.clone(),
+            source: invalid_utf8_error(),
+        };
+        assert!(utf8.source().is_some());
+
+        let gzip = NzbFromFileError::Gzip {
+            path: path.clone(),
+            source: io::Error::other("gzip"),
+        };
+        assert!(gzip.source().is_some());
+
+        let parse = NzbFromFileError::Parse {
+            path: path.clone(),
+            source: NzbParseError::MissingFiles,
+        };
+        assert!(parse.source().is_some());
+
+        assert!(
+            NzbFromFileError::GzipUnsupported { path: path.clone() }
+                .source()
+                .is_none()
+        );
+        assert!(NzbFromFileError::SizeLimit { path, limit: 10 }.source().is_none());
     }
 }
