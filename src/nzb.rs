@@ -603,7 +603,7 @@ mod tests {
     use super::*;
     #[cfg(feature = "gzip")]
     use crate::testing::gzip;
-    use crate::testing::{TestFile, nzb, read_fixture};
+    use crate::testing::{Fixture, TestFile, nzb};
 
     #[test]
     fn test_primary_picks_first_largest_on_size_tie() {
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn test_from_bytes_plain_utf8() {
-        let bytes = read_fixture("spec_example.nzb");
+        let bytes = Fixture::new("spec_example.nzb").bytes();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
         assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
@@ -643,7 +643,7 @@ mod tests {
     #[cfg(feature = "gzip")]
     #[test]
     fn test_from_bytes_gzip() {
-        let bytes = read_fixture("spec_example.nzb.gz");
+        let bytes = Fixture::new("spec_example.nzb.gz").bytes();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
         assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
@@ -668,7 +668,7 @@ mod tests {
     #[cfg(not(feature = "gzip"))]
     #[test]
     fn test_from_bytes_gzip_unsupported() {
-        let bytes = read_fixture("spec_example.nzb.gz");
+        let bytes = Fixture::new("spec_example.nzb.gz").bytes();
         let err = Nzb::from_bytes(&bytes).unwrap_err();
         assert!(matches!(err, NzbFromBytesError::GzipUnsupported));
     }

@@ -80,12 +80,20 @@ where
     Nzb::new(Meta::new(), files.into_iter().map(Into::into)).unwrap()
 }
 
-pub fn fixture(name: &str) -> PathBuf {
-    Path::new("tests/nzbs").join(name)
-}
+pub struct Fixture(PathBuf);
 
-pub fn read_fixture(name: &str) -> Vec<u8> {
-    fs::read(fixture(name)).unwrap()
+impl Fixture {
+    pub fn new(name: impl AsRef<Path>) -> Self {
+        Self(Path::new("tests/nzbs").join(name))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn bytes(&self) -> Vec<u8> {
+        fs::read(&self.0).unwrap()
+    }
 }
 
 #[cfg(feature = "gzip")]

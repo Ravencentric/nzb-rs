@@ -118,13 +118,13 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<Cow<'_, str>, NzbFromBytesErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Fixture;
     #[cfg(feature = "gzip")]
     use crate::testing::gzip;
-    use crate::testing::{fixture, read_fixture};
 
     #[test]
     fn test_decode_bytes_size_limit() {
-        let xml = read_fixture("spec_example.nzb");
+        let xml = Fixture::new("spec_example.nzb").bytes();
 
         let exact = decode_bytes_with_limit(&xml, xml.len()).unwrap();
         assert_eq!(exact.as_bytes(), xml.as_slice());
@@ -136,15 +136,16 @@ mod tests {
 
     #[test]
     fn test_read_with_limit() {
-        let path = fixture("spec_example.nzb");
-        let xml = read_fixture("spec_example.nzb");
+        let fixture = Fixture::new("spec_example.nzb");
+        let path = fixture.path();
+        let xml = fixture.bytes();
 
-        let exact = read_with_limit(&path, xml.len()).unwrap();
+        let exact = read_with_limit(path, xml.len()).unwrap();
         assert_eq!(exact, xml);
 
         let too_small = xml.len() - 1;
-        let err = read_with_limit(&path, too_small).unwrap_err();
-        assert_eq!(err.path(), path.as_path());
+        let err = read_with_limit(path, too_small).unwrap_err();
+        assert_eq!(err.path(), path);
         assert!(matches!(
             err,
             NzbFromFileError::SizeLimit { path: p, limit } if p == path && limit == too_small
@@ -154,7 +155,7 @@ mod tests {
     #[cfg(feature = "gzip")]
     #[test]
     fn test_ungzip_size_limit() {
-        let xml = read_fixture("spec_example.nzb");
+        let xml = Fixture::new("spec_example.nzb").bytes();
         let compressed = gzip(&xml);
 
         let exact = ungzip(&compressed, xml.len()).unwrap();
