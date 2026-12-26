@@ -329,12 +329,30 @@ mod tests {
     use super::*;
     use crate::testing::segments;
 
+    struct InvalidSegmentCase {
+        number: u32,
+        message_id: &'static str,
+        error: SegmentError,
+    }
+
     #[rstest]
-    #[case::zero_number(0, "id@example", SegmentError::ZeroNumber)]
-    #[case::empty_message_id(1, "", SegmentError::EmptyMessageId)]
-    #[case::whitespace_message_id(1, "   \t\n ", SegmentError::EmptyMessageId)]
-    fn test_segment_new_rejects_invalid(#[case] number: u32, #[case] message_id: &str, #[case] expected: SegmentError) {
-        assert_eq!(Segment::new(number, 100, message_id), Err(expected));
+    #[case::zero_number(InvalidSegmentCase {
+        number: 0,
+        message_id: "id@example",
+        error: SegmentError::ZeroNumber,
+    })]
+    #[case::empty_message_id(InvalidSegmentCase {
+        number: 1,
+        message_id: "",
+        error: SegmentError::EmptyMessageId,
+    })]
+    #[case::whitespace_message_id(InvalidSegmentCase {
+        number: 1,
+        message_id: "   \t\n ",
+        error: SegmentError::EmptyMessageId,
+    })]
+    fn test_segment_new_rejects_invalid(#[case] case: InvalidSegmentCase) {
+        assert_eq!(Segment::new(case.number, 100, case.message_id), Err(case.error));
     }
 
     #[test]

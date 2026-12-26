@@ -877,35 +877,88 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    struct BasicFilenameCase {
+        subject: &'static str,
+        expected: Option<&'static str>,
+    }
+
     #[rstest]
-    #[case::ext_too_short("movie.a", None)]
-    #[case::ext_min_len("movie.ts", Some("movie.ts"))]
-    #[case::ext_max_len("movie.flac", Some("movie.flac"))]
-    #[case::ext_too_long("movie.12345", None)]
-    #[case::trailing_underscore_breaks_boundary("movie.mkv_extra", None)]
-    #[case::trailing_unicode_word_breaks_boundary("movie.mkv\u{00e9}", None)]
-    #[case::trailing_bracket_allows_boundary("movie.mkv[tag]", Some("movie.mkv"))]
-    #[case::greedy_across_brackets("Show.S01[eztv.re].mkv-WtF", Some("Show.S01[eztv.re].mkv"))]
-    #[case::fallback_inside_brackets("Bla [Now it's done.exe]", Some("Now it's done.exe"))]
-    #[case::nested_brackets("foo [bar[baz.mkv]]", Some("baz.mkv"))]
-    #[case::leftmost_of_two_bracketed("[first.mkv] [second.txt]", Some("first.mkv"))]
-    #[case::disallowed_char_in_brackets("a[b:c] d.mkv", Some("d.mkv"))]
-    #[case::no_word_before_dot("[foo] .mkv", None)]
-    #[case::dot_only(".mkv", None)]
-    #[case::non_ascii_filename("\u{00c9}t\u{00e9}.mkv", Some("\u{00c9}t\u{00e9}.mkv"))]
-    #[case::doc_example_1(
-        "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc",
-        Some("Show.S01E01.1080p[eztv.re].mkv")
-    )]
-    #[case::doc_example_2(
-        "Re: Singer - Album [04/25] - Song.flac (1/1)",
-        Some("Singer - Album [04/25] - Song.flac")
-    )]
-    #[case::doc_example_3("[1/2] - Bla [Now it's done.exe] - sample.1080p", Some("Now it's done.exe"))]
-    fn test_find_basic_filename(#[case] subject: &str, #[case] expected: Option<&str>) {
-        let actual = find_basic_filename(subject);
-        let regex_match = SABNZBD_SUBJECT_BASIC_FILENAME.find(subject).map(|m| m.as_str());
-        assert_eq!(actual, expected);
+    #[case::ext_too_short(BasicFilenameCase {
+        subject: "movie.a",
+        expected: None,
+    })]
+    #[case::ext_min_len(BasicFilenameCase {
+        subject: "movie.ts",
+        expected: Some("movie.ts"),
+    })]
+    #[case::ext_max_len(BasicFilenameCase {
+        subject: "movie.flac",
+        expected: Some("movie.flac"),
+    })]
+    #[case::ext_too_long(BasicFilenameCase {
+        subject: "movie.12345",
+        expected: None,
+    })]
+    #[case::trailing_underscore_breaks_boundary(BasicFilenameCase {
+        subject: "movie.mkv_extra",
+        expected: None,
+    })]
+    #[case::trailing_unicode_word_breaks_boundary(BasicFilenameCase {
+        subject: "movie.mkv\u{00e9}",
+        expected: None,
+    })]
+    #[case::trailing_bracket_allows_boundary(BasicFilenameCase {
+        subject: "movie.mkv[tag]",
+        expected: Some("movie.mkv"),
+    })]
+    #[case::greedy_across_brackets(BasicFilenameCase {
+        subject: "Show.S01[eztv.re].mkv-WtF",
+        expected: Some("Show.S01[eztv.re].mkv"),
+    })]
+    #[case::fallback_inside_brackets(BasicFilenameCase {
+        subject: "Bla [Now it's done.exe]",
+        expected: Some("Now it's done.exe"),
+    })]
+    #[case::nested_brackets(BasicFilenameCase {
+        subject: "foo [bar[baz.mkv]]",
+        expected: Some("baz.mkv"),
+    })]
+    #[case::leftmost_of_two_bracketed(BasicFilenameCase {
+        subject: "[first.mkv] [second.txt]",
+        expected: Some("first.mkv"),
+    })]
+    #[case::disallowed_char_in_brackets(BasicFilenameCase {
+        subject: "a[b:c] d.mkv",
+        expected: Some("d.mkv"),
+    })]
+    #[case::no_word_before_dot(BasicFilenameCase {
+        subject: "[foo] .mkv",
+        expected: None,
+    })]
+    #[case::dot_only(BasicFilenameCase {
+        subject: ".mkv",
+        expected: None,
+    })]
+    #[case::non_ascii_filename(BasicFilenameCase {
+        subject: "\u{00c9}t\u{00e9}.mkv",
+        expected: Some("\u{00c9}t\u{00e9}.mkv"),
+    })]
+    #[case::doc_example_1(BasicFilenameCase {
+        subject: "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc",
+        expected: Some("Show.S01E01.1080p[eztv.re].mkv"),
+    })]
+    #[case::doc_example_2(BasicFilenameCase {
+        subject: "Re: Singer - Album [04/25] - Song.flac (1/1)",
+        expected: Some("Singer - Album [04/25] - Song.flac"),
+    })]
+    #[case::doc_example_3(BasicFilenameCase {
+        subject: "[1/2] - Bla [Now it's done.exe] - sample.1080p",
+        expected: Some("Now it's done.exe"),
+    })]
+    fn test_find_basic_filename(#[case] case: BasicFilenameCase) {
+        let actual = find_basic_filename(case.subject);
+        let regex_match = SABNZBD_SUBJECT_BASIC_FILENAME.find(case.subject).map(|m| m.as_str());
+        assert_eq!(actual, case.expected);
         assert_eq!(actual, regex_match);
     }
 
@@ -996,64 +1049,109 @@ mod tests {
         assert!(!is_obfuscated(filestem));
     }
 
-    #[rstest]
-    #[case::exact("movie.mkv", "mkv", true)]
-    #[case::leading_dot_mixed_case("movie.mkv", ".MKv", true)]
-    #[case::padded_with_spaces("movie.mkv", " .mkv ", true)]
-    #[case::padded_with_tab("movie.mkv", "  .MKV\t", true)]
-    #[case::space_after_dot("movie.mkv", ". mkv", false)]
-    #[case::double_dot("movie.mkv", "..mkv", false)]
-    #[case::empty_ext("movie.mkv", "", false)]
-    #[case::dotfile(".hidden", "hidden", false)]
-    fn test_has_extension(#[case] name: &str, #[case] ext: &str, #[case] expected: bool) {
-        assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, file_ext)| ext_matches(file_ext, ext)),
-            expected
-        );
+    struct ExtensionMatchCase {
+        name: &'static str,
+        ext: &'static str,
+        matches: bool,
     }
 
     #[rstest]
-    #[case::rar("a.rar", true)]
-    #[case::uppercase_r00("a.R00", true)]
-    #[case::s12("a.s12", true)]
-    #[case::zip("a.zip", false)]
-    #[case::single_digit_r0("a.r0", false)]
-    #[case::dotfile_rar(".rar", false)]
-    #[case::dotfile_r00(".r00", false)]
-    #[case::nested_dotfile_rar("dir/.rar", false)]
-    #[case::empty("", false)]
-    fn test_is_rar(#[case] name: &str, #[case] expected: bool) {
+    #[case::exact(ExtensionMatchCase { name: "movie.mkv", ext: "mkv", matches: true })]
+    #[case::leading_dot_mixed_case(ExtensionMatchCase { name: "movie.mkv", ext: ".MKv", matches: true })]
+    #[case::padded_with_spaces(ExtensionMatchCase { name: "movie.mkv", ext: " .mkv ", matches: true })]
+    #[case::padded_with_tab(ExtensionMatchCase { name: "movie.mkv", ext: "  .MKV\t", matches: true })]
+    #[case::space_after_dot(ExtensionMatchCase { name: "movie.mkv", ext: ". mkv", matches: false })]
+    #[case::double_dot(ExtensionMatchCase { name: "movie.mkv", ext: "..mkv", matches: false })]
+    #[case::empty_ext(ExtensionMatchCase { name: "movie.mkv", ext: "", matches: false })]
+    #[case::dotfile(ExtensionMatchCase { name: ".hidden", ext: "hidden", matches: false })]
+    fn test_has_extension(#[case] case: ExtensionMatchCase) {
         assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, ext)| is_rar_ext(ext)),
-            expected
+            split_stem_extension(case.name).is_some_and(|(_, file_ext)| ext_matches(file_ext, case.ext)),
+            case.matches
         );
     }
 
-    #[rstest]
-    #[case::lowercase("a.par2", true)]
-    #[case::uppercase("A.PAR2", true)]
-    #[case::par1("a.par", false)]
-    #[case::no_dot("par2", false)]
-    #[case::dotfile(".par2", false)]
-    #[case::nested_dotfile("dir/.par2", false)]
-    fn test_is_par2(#[case] name: &str, #[case] expected: bool) {
-        assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, ext)| is_par2_ext(ext)),
-            expected
-        );
+    struct RarExtCase {
+        name: &'static str,
+        is_rar: bool,
     }
 
     #[rstest]
-    #[case::brackets(r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#, Some((10, 141)))]
-    #[case::parens(r#"(2/10) - "movie.part02.rar" yEnc (1/1) 1000"#, Some((2, 10)))]
-    #[case::leading_ws(r#"  [02/10] - "movie.mkv" yEnc (1/1) 1000"#, Some((2, 10)))]
-    #[case::inner_ws(r#"( 2 / 10 ) - "movie.mkv""#, Some((2, 10)))]
-    #[case::mismatched(r#"[2/10) - "movie.mkv""#, None)]
-    #[case::non_numeric(r#"[a/b] - "movie.mkv""#, None)]
-    #[case::no_prefix(r#""00010.clpi" yEnc (1/1) 1000"#, None)]
-    #[case::trailing_counter("Here's your file!  abc-mr2a.r01 (1/2)", None)]
-    fn test_file_number(#[case] subject: &str, #[case] expected: Option<(u32, u32)>) {
-        assert_eq!(file_number(subject), expected);
+    #[case::rar(RarExtCase { name: "a.rar", is_rar: true })]
+    #[case::uppercase_r00(RarExtCase { name: "a.R00", is_rar: true })]
+    #[case::s12(RarExtCase { name: "a.s12", is_rar: true })]
+    #[case::zip(RarExtCase { name: "a.zip", is_rar: false })]
+    #[case::single_digit_r0(RarExtCase { name: "a.r0", is_rar: false })]
+    #[case::dotfile_rar(RarExtCase { name: ".rar", is_rar: false })]
+    #[case::dotfile_r00(RarExtCase { name: ".r00", is_rar: false })]
+    #[case::nested_dotfile_rar(RarExtCase { name: "dir/.rar", is_rar: false })]
+    #[case::empty(RarExtCase { name: "", is_rar: false })]
+    fn test_is_rar(#[case] case: RarExtCase) {
+        assert_eq!(
+            split_stem_extension(case.name).is_some_and(|(_, ext)| is_rar_ext(ext)),
+            case.is_rar
+        );
+    }
+
+    struct Par2ExtCase {
+        name: &'static str,
+        is_par2: bool,
+    }
+
+    #[rstest]
+    #[case::lowercase(Par2ExtCase { name: "a.par2", is_par2: true })]
+    #[case::uppercase(Par2ExtCase { name: "A.PAR2", is_par2: true })]
+    #[case::par1(Par2ExtCase { name: "a.par", is_par2: false })]
+    #[case::no_dot(Par2ExtCase { name: "par2", is_par2: false })]
+    #[case::dotfile(Par2ExtCase { name: ".par2", is_par2: false })]
+    #[case::nested_dotfile(Par2ExtCase { name: "dir/.par2", is_par2: false })]
+    fn test_is_par2(#[case] case: Par2ExtCase) {
+        assert_eq!(
+            split_stem_extension(case.name).is_some_and(|(_, ext)| is_par2_ext(ext)),
+            case.is_par2
+        );
+    }
+
+    struct FileNumberCase {
+        subject: &'static str,
+        expected: Option<(u32, u32)>,
+    }
+
+    #[rstest]
+    #[case::brackets(FileNumberCase {
+        subject: r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#,
+        expected: Some((10, 141)),
+    })]
+    #[case::parens(FileNumberCase {
+        subject: r#"(2/10) - "movie.part02.rar" yEnc (1/1) 1000"#,
+        expected: Some((2, 10)),
+    })]
+    #[case::leading_ws(FileNumberCase {
+        subject: r#"  [02/10] - "movie.mkv" yEnc (1/1) 1000"#,
+        expected: Some((2, 10)),
+    })]
+    #[case::inner_ws(FileNumberCase {
+        subject: r#"( 2 / 10 ) - "movie.mkv""#,
+        expected: Some((2, 10)),
+    })]
+    #[case::mismatched(FileNumberCase {
+        subject: r#"[2/10) - "movie.mkv""#,
+        expected: None,
+    })]
+    #[case::non_numeric(FileNumberCase {
+        subject: r#"[a/b] - "movie.mkv""#,
+        expected: None,
+    })]
+    #[case::no_prefix(FileNumberCase {
+        subject: r#""00010.clpi" yEnc (1/1) 1000"#,
+        expected: None,
+    })]
+    #[case::trailing_counter(FileNumberCase {
+        subject: "Here's your file!  abc-mr2a.r01 (1/2)",
+        expected: None,
+    })]
+    fn test_file_number(#[case] case: FileNumberCase) {
+        assert_eq!(file_number(case.subject), case.expected);
     }
 
     #[test]

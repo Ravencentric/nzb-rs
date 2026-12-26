@@ -319,15 +319,23 @@ mod tests {
         assert_eq!(extract_subjects(&parse_document(SAMPLE_BODY).unwrap()), expected);
     }
 
+    struct StripCase {
+        input: &'static str,
+        expected: &'static str,
+    }
+
     #[rstest]
-    #[case::two_byte_crossing_offset_5("ééé", "ééé")]
-    #[case::two_byte_crossing_offset_9("ééééé", "ééééé")]
-    #[case::four_byte_crossing_offset_5("🦀🦀", "🦀🦀")]
-    #[case::four_byte_crossing_offset_9("🦀🦀🦀", "🦀🦀🦀")]
-    #[case::after_xml_decl(r#"<?xml version="1.0"?>🦀🦀🦀"#, "🦀🦀🦀")]
-    fn test_strip_headers_multibyte_utf8_no_panic(#[case] input: &str, #[case] expected: &str) {
-        assert_eq!(strip_headers(input).unwrap(), expected);
-        assert!(matches!(parse_document(input), Err(NzbParseError::XmlSyntax(_))));
+    #[case::two_byte_crossing_offset_5(StripCase { input: "ééé", expected: "ééé" })]
+    #[case::two_byte_crossing_offset_9(StripCase { input: "ééééé", expected: "ééééé" })]
+    #[case::four_byte_crossing_offset_5(StripCase { input: "🦀🦀", expected: "🦀🦀" })]
+    #[case::four_byte_crossing_offset_9(StripCase { input: "🦀🦀🦀", expected: "🦀🦀🦀" })]
+    #[case::after_xml_decl(StripCase {
+        input: r#"<?xml version="1.0"?>🦀🦀🦀"#,
+        expected: "🦀🦀🦀",
+    })]
+    fn test_strip_headers_multibyte_utf8_no_panic(#[case] case: StripCase) {
+        assert_eq!(strip_headers(case.input).unwrap(), case.expected);
+        assert!(matches!(parse_document(case.input), Err(NzbParseError::XmlSyntax(_))));
     }
 
     #[test]

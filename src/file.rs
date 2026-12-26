@@ -426,22 +426,32 @@ mod tests {
         assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
     }
 
+    struct ObfuscatedPathCase {
+        path: &'static str,
+        expected_name: Option<&'static str>,
+        is_obfuscated: bool,
+    }
+
     #[rstest]
-    #[case::nested_obfuscated_unix(
-        "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv",
-        Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"),
-        true
-    )]
-    #[case::nested_clean_windows(r"C:\Users\bob\Great Distro (2020).iso", Some("Great Distro (2020).iso"), false)]
-    #[case::directory_only("foo.mkv/", None, true)]
-    fn test_file_obfuscation_with_directory_prefixes(
-        #[case] raw_path: &str,
-        #[case] expected_name: Option<&str>,
-        #[case] expected_obfuscated: bool,
-    ) {
-        let file = TestFile::with_path(raw_path).build();
-        assert_eq!(file.path().map(|p| p.name()), expected_name);
-        assert_eq!(file.is_obfuscated(), expected_obfuscated);
+    #[case::nested_obfuscated_unix(ObfuscatedPathCase {
+        path: "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv",
+        expected_name: Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"),
+        is_obfuscated: true,
+    })]
+    #[case::nested_clean_windows(ObfuscatedPathCase {
+        path: r"C:\Users\bob\Great Distro (2020).iso",
+        expected_name: Some("Great Distro (2020).iso"),
+        is_obfuscated: false,
+    })]
+    #[case::directory_only(ObfuscatedPathCase {
+        path: "foo.mkv/",
+        expected_name: None,
+        is_obfuscated: true,
+    })]
+    fn test_file_obfuscation_with_directory_prefixes(#[case] case: ObfuscatedPathCase) {
+        let file = TestFile::with_path(case.path).build();
+        assert_eq!(file.path().map(|p| p.name()), case.expected_name);
+        assert_eq!(file.is_obfuscated(), case.is_obfuscated);
     }
 
     #[derive(Debug, PartialEq, Eq)]
@@ -556,22 +566,27 @@ mod tests {
         assert!(!path.has_extension("mp4"));
     }
 
+    struct AbsolutePathCase {
+        path: &'static str,
+        is_absolute: bool,
+    }
+
     #[rstest]
-    #[case::unix_root("/movie.mkv", true)]
-    #[case::unix_nested("/etc/passwd", true)]
-    #[case::windows_backslash(r"C:\Users\bob\movie.mkv", true)]
-    #[case::windows_forward_slash("c:/Users/bob/movie.mkv", true)]
-    #[case::windows_unc(r"\\server\share\movie.mkv", true)]
-    #[case::windows_verbatim(r"\\?\C:\movie.mkv", true)]
-    #[case::flat("movie.mkv", false)]
-    #[case::relative_dir("Season 1/movie.mkv", false)]
-    #[case::parent_traversal("../movie.mkv", false)]
-    #[case::drive_relative("C:movie.mkv", false)]
-    #[case::colon_in_title("V: The Complete Series.mkv", false)]
-    #[case::rooted_backslash(r"\movie.mkv", false)]
-    fn test_file_path_is_absolute(#[case] raw: &str, #[case] expected: bool) {
-        let file = TestFile::with_path(raw).build();
-        assert_eq!(file.path().unwrap().is_absolute(), expected);
+    #[case::unix_root(AbsolutePathCase { path: "/movie.mkv", is_absolute: true })]
+    #[case::unix_nested(AbsolutePathCase { path: "/etc/passwd", is_absolute: true })]
+    #[case::windows_backslash(AbsolutePathCase { path: r"C:\Users\bob\movie.mkv", is_absolute: true })]
+    #[case::windows_forward_slash(AbsolutePathCase { path: "c:/Users/bob/movie.mkv", is_absolute: true })]
+    #[case::windows_unc(AbsolutePathCase { path: r"\\server\share\movie.mkv", is_absolute: true })]
+    #[case::windows_verbatim(AbsolutePathCase { path: r"\\?\C:\movie.mkv", is_absolute: true })]
+    #[case::flat(AbsolutePathCase { path: "movie.mkv", is_absolute: false })]
+    #[case::relative_dir(AbsolutePathCase { path: "Season 1/movie.mkv", is_absolute: false })]
+    #[case::parent_traversal(AbsolutePathCase { path: "../movie.mkv", is_absolute: false })]
+    #[case::drive_relative(AbsolutePathCase { path: "C:movie.mkv", is_absolute: false })]
+    #[case::colon_in_title(AbsolutePathCase { path: "V: The Complete Series.mkv", is_absolute: false })]
+    #[case::rooted_backslash(AbsolutePathCase { path: r"\movie.mkv", is_absolute: false })]
+    fn test_file_path_is_absolute(#[case] case: AbsolutePathCase) {
+        let file = TestFile::with_path(case.path).build();
+        assert_eq!(file.path().unwrap().is_absolute(), case.is_absolute);
     }
 
     #[test]
