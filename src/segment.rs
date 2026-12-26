@@ -398,6 +398,18 @@ mod tests {
     }
 
     #[rstest]
+    #[case::single_complete(GapsCase {
+        numbers: &[1],
+        ranges: &[],
+        total: 0,
+        display: "",
+    })]
+    #[case::single_missing_prefix(GapsCase {
+        numbers: &[5],
+        ranges: &[(1, 4)],
+        total: 4,
+        display: "1-4",
+    })]
     #[case::complete_with_duplicates(GapsCase {
         numbers: &[1, 2, 2, 3],
         ranges: &[],
@@ -441,7 +453,15 @@ mod tests {
     }
 
     #[test]
-    fn test_gaps_semantic_eq_and_ord() {
+    fn test_gaps_semantic_eq_hash_and_ord() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+
+        let hash_of = |gaps: Gaps<'_>| {
+            let mut hasher = DefaultHasher::new();
+            gaps.hash(&mut hasher);
+            hasher.finish()
+        };
+
         let gapped = segments([3, 4, 7]);
         let masked = segments([1, 2, 2, 4]);
         let unmasked = segments([1, 2, 4]);
@@ -450,8 +470,9 @@ mod tests {
         let masked_gaps = Segments::new(&masked).gaps();
         let unmasked_gaps = Segments::new(&unmasked).gaps();
 
-        // Different underlying segments yielding the same gaps are equal.
+        // Different underlying segments yielding the same gaps are equal and hash identically.
         assert_eq!(masked_gaps, unmasked_gaps);
+        assert_eq!(hash_of(masked_gaps), hash_of(unmasked_gaps));
         assert!(gapped_gaps < masked_gaps);
         assert_eq!(gapped_gaps.iter().flatten().collect::<Vec<_>>(), [1, 2, 5, 6]);
     }

@@ -526,6 +526,51 @@ mod tests {
             extension: None,
         }
     )]
+    #[case::windows_drive_root_backslash(
+        r"C:\movie.mkv",
+        PathParts {
+            parent: Some("C:"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::windows_drive_root_forward_slash(
+        "C:/movie.mkv",
+        PathParts {
+            parent: Some("C:"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::windows_unc(
+        r"\\server\share\movie.mkv",
+        PathParts {
+            parent: Some(r"\\server\share"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::windows_rooted_backslash(
+        r"\movie.mkv",
+        PathParts {
+            parent: Some(r"\"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::windows_repeated_inner_backslashes(
+        r"a\b\\movie.mkv",
+        PathParts {
+            parent: Some(r"a\b"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
     fn test_file_path_components(#[case] raw_path: &str, #[case] expected: PathParts<'_>) {
         let file = TestFile::with_path(raw_path).build();
         let path = file.path().unwrap();
@@ -591,14 +636,38 @@ mod tests {
 
     #[test]
     fn test_file_ord_matches_file_number_then_subject() {
-        let f2 = TestFile::new(r#"[2/10] - "b.mkv""#).build();
+        let f2_a = TestFile::new(r#"[2/10] - "a.mkv""#).build();
+        let f2_b = TestFile::new(r#"[2/10] - "b.mkv""#).build();
         let f10 = TestFile::new(r#"[10/10] - "a.mkv""#).build();
         let unnumbered_a = TestFile::new(r#""a.nfo""#).build();
         let unnumbered_r = TestFile::new(r#""release.nfo""#).build();
 
-        let mut files = [unnumbered_r.clone(), f10.clone(), unnumbered_a.clone(), f2.clone()];
+        let mut files = [
+            unnumbered_r.clone(),
+            f10.clone(),
+            f2_b.clone(),
+            unnumbered_a.clone(),
+            f2_a.clone(),
+        ];
         files.sort();
-        assert_eq!(files, [f2, f10, unnumbered_a, unnumbered_r]);
+        assert_eq!(files, [f2_a, f2_b, f10, unnumbered_a, unnumbered_r]);
+    }
+
+    #[test]
+    fn test_file_size_sums_past_u32_max() {
+        let file = File::new(
+            "poster",
+            TIMESTAMP,
+            r#"[1/1] - "huge.mkv""#,
+            ["g"],
+            [
+                Segment::new(1, u32::MAX, "id1@example").unwrap(),
+                Segment::new(2, u32::MAX, "id2@example").unwrap(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(file.size(), u64::from(u32::MAX) * 2);
     }
 
     #[cfg(feature = "serde")]

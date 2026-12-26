@@ -170,6 +170,17 @@ mod tests {
     }
 
     #[cfg(feature = "gzip")]
+    #[test]
+    fn test_ungzip_multi_member() {
+        let xml = Fixture::new("spec_example.nzb").bytes();
+        let mid = xml.len() / 2;
+        let multi_member = [gzip(&xml[..mid]), gzip(&xml[mid..])].concat();
+
+        let decoded = ungzip(&multi_member, MAX_INPUT_SIZE).unwrap();
+        assert_eq!(decoded, xml);
+    }
+
+    #[cfg(feature = "gzip")]
     struct CapacityHintCase {
         len: usize,
         trailer_isize: Option<u32>,
