@@ -1109,45 +1109,39 @@ mod tests {
         );
     }
 
-    struct RarExtCase {
-        name: &'static str,
-        is_rar: bool,
+    #[rstest]
+    #[case::rar("a.rar")]
+    #[case::uppercase_r00("a.R00")]
+    #[case::s12("a.s12")]
+    fn test_is_rar_true(#[case] name: &str) {
+        assert!(split_stem_extension(name).is_some_and(|(_, ext)| is_rar_ext(ext)));
     }
 
     #[rstest]
-    #[case::rar(RarExtCase { name: "a.rar", is_rar: true })]
-    #[case::uppercase_r00(RarExtCase { name: "a.R00", is_rar: true })]
-    #[case::s12(RarExtCase { name: "a.s12", is_rar: true })]
-    #[case::zip(RarExtCase { name: "a.zip", is_rar: false })]
-    #[case::single_digit_r0(RarExtCase { name: "a.r0", is_rar: false })]
-    #[case::dotfile_rar(RarExtCase { name: ".rar", is_rar: false })]
-    #[case::dotfile_r00(RarExtCase { name: ".r00", is_rar: false })]
-    #[case::nested_dotfile_rar(RarExtCase { name: "dir/.rar", is_rar: false })]
-    #[case::empty(RarExtCase { name: "", is_rar: false })]
-    fn test_is_rar(#[case] case: RarExtCase) {
-        assert_eq!(
-            split_stem_extension(case.name).is_some_and(|(_, ext)| is_rar_ext(ext)),
-            case.is_rar
-        );
-    }
-
-    struct Par2ExtCase {
-        name: &'static str,
-        is_par2: bool,
+    #[case::zip("a.zip")]
+    #[case::single_digit_r0("a.r0")]
+    #[case::dotfile_rar(".rar")]
+    #[case::dotfile_r00(".r00")]
+    #[case::nested_dotfile_rar("dir/.rar")]
+    #[case::empty("")]
+    fn test_is_rar_false(#[case] name: &str) {
+        assert!(!split_stem_extension(name).is_some_and(|(_, ext)| is_rar_ext(ext)));
     }
 
     #[rstest]
-    #[case::lowercase(Par2ExtCase { name: "a.par2", is_par2: true })]
-    #[case::uppercase(Par2ExtCase { name: "A.PAR2", is_par2: true })]
-    #[case::par1(Par2ExtCase { name: "a.par", is_par2: false })]
-    #[case::no_dot(Par2ExtCase { name: "par2", is_par2: false })]
-    #[case::dotfile(Par2ExtCase { name: ".par2", is_par2: false })]
-    #[case::nested_dotfile(Par2ExtCase { name: "dir/.par2", is_par2: false })]
-    fn test_is_par2(#[case] case: Par2ExtCase) {
-        assert_eq!(
-            split_stem_extension(case.name).is_some_and(|(_, ext)| is_par2_ext(ext)),
-            case.is_par2
-        );
+    #[case::lowercase("a.par2")]
+    #[case::uppercase("A.PAR2")]
+    fn test_is_par2_true(#[case] name: &str) {
+        assert!(split_stem_extension(name).is_some_and(|(_, ext)| is_par2_ext(ext)));
+    }
+
+    #[rstest]
+    #[case::par1("a.par")]
+    #[case::no_dot("par2")]
+    #[case::dotfile(".par2")]
+    #[case::nested_dotfile("dir/.par2")]
+    fn test_is_par2_false(#[case] name: &str) {
+        assert!(!split_stem_extension(name).is_some_and(|(_, ext)| is_par2_ext(ext)));
     }
 
     struct FileNumberCase {

@@ -611,27 +611,26 @@ mod tests {
         assert!(!path.has_extension("mp4"));
     }
 
-    struct AbsolutePathCase {
-        path: &'static str,
-        is_absolute: bool,
+    #[rstest]
+    #[case::unix_root("/movie.mkv")]
+    #[case::unix_nested("/etc/passwd")]
+    #[case::windows_backslash(r"C:\Users\bob\movie.mkv")]
+    #[case::windows_forward_slash("c:/Users/bob/movie.mkv")]
+    #[case::windows_unc(r"\\server\share\movie.mkv")]
+    #[case::windows_verbatim(r"\\?\C:\movie.mkv")]
+    fn test_file_path_is_absolute(#[case] path: &str) {
+        assert!(TestFile::with_path(path).build().path().unwrap().is_absolute());
     }
 
     #[rstest]
-    #[case::unix_root(AbsolutePathCase { path: "/movie.mkv", is_absolute: true })]
-    #[case::unix_nested(AbsolutePathCase { path: "/etc/passwd", is_absolute: true })]
-    #[case::windows_backslash(AbsolutePathCase { path: r"C:\Users\bob\movie.mkv", is_absolute: true })]
-    #[case::windows_forward_slash(AbsolutePathCase { path: "c:/Users/bob/movie.mkv", is_absolute: true })]
-    #[case::windows_unc(AbsolutePathCase { path: r"\\server\share\movie.mkv", is_absolute: true })]
-    #[case::windows_verbatim(AbsolutePathCase { path: r"\\?\C:\movie.mkv", is_absolute: true })]
-    #[case::flat(AbsolutePathCase { path: "movie.mkv", is_absolute: false })]
-    #[case::relative_dir(AbsolutePathCase { path: "Season 1/movie.mkv", is_absolute: false })]
-    #[case::parent_traversal(AbsolutePathCase { path: "../movie.mkv", is_absolute: false })]
-    #[case::drive_relative(AbsolutePathCase { path: "C:movie.mkv", is_absolute: false })]
-    #[case::colon_in_title(AbsolutePathCase { path: "V: The Complete Series.mkv", is_absolute: false })]
-    #[case::rooted_backslash(AbsolutePathCase { path: r"\movie.mkv", is_absolute: false })]
-    fn test_file_path_is_absolute(#[case] case: AbsolutePathCase) {
-        let file = TestFile::with_path(case.path).build();
-        assert_eq!(file.path().unwrap().is_absolute(), case.is_absolute);
+    #[case::flat("movie.mkv")]
+    #[case::relative_dir("Season 1/movie.mkv")]
+    #[case::parent_traversal("../movie.mkv")]
+    #[case::drive_relative("C:movie.mkv")]
+    #[case::colon_in_title("V: The Complete Series.mkv")]
+    #[case::rooted_backslash(r"\movie.mkv")]
+    fn test_file_path_is_relative(#[case] path: &str) {
+        assert!(!TestFile::with_path(path).build().path().unwrap().is_absolute());
     }
 
     #[test]
