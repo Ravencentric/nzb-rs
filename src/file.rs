@@ -404,7 +404,7 @@ mod tests {
         Segment::new(number, 100, format!("id{number}@example")).unwrap()
     }
 
-    fn make_file(subject: &str) -> File {
+    fn file_with_subject(subject: &str) -> File {
         File::new("p", TS, subject, ["g"], [seg(1)]).unwrap()
     }
 
@@ -448,7 +448,7 @@ mod tests {
         #[case] expected_name: Option<&str>,
         #[case] expected_obfuscated: bool,
     ) {
-        let file = make_file(&format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#));
+        let file = file_with_subject(&format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#));
         assert_eq!(file.path().map(|p| p.name()), expected_name);
         assert_eq!(file.is_obfuscated(), expected_obfuscated);
     }
@@ -480,7 +480,7 @@ mod tests {
         #[case] expected_stem: &str,
         #[case] expected_ext: Option<&str>,
     ) {
-        let file = make_file(&format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#));
+        let file = file_with_subject(&format!(r#"[1/1] - "{raw_path}" yEnc (1/1) 100"#));
         let path = file.path().unwrap();
         assert_eq!(path.as_str(), raw_path);
         assert_eq!(path.parent(), expected_parent);
@@ -491,8 +491,8 @@ mod tests {
 
     #[test]
     fn test_file_path_traits_and_extension_matching() {
-        let flat = make_file(r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#);
-        let nested = make_file(r#"[1/1] - "Season 1/movie.mkv" yEnc (1/1) 100"#);
+        let flat = file_with_subject(r#"[1/1] - "movie.mkv" yEnc (1/1) 100"#);
+        let nested = file_with_subject(r#"[1/1] - "Season 1/movie.mkv" yEnc (1/1) 100"#);
         let path = flat.path().unwrap();
 
         assert_eq!(path, "movie.mkv");
@@ -528,16 +528,16 @@ mod tests {
     #[case::colon_in_title("V: The Complete Series.mkv", false)]
     #[case::rooted_backslash(r"\movie.mkv", false)]
     fn test_file_path_is_absolute(#[case] raw: &str, #[case] expected: bool) {
-        let file = make_file(&format!(r#"[1/1] - "{raw}" yEnc (1/1) 100"#));
+        let file = file_with_subject(&format!(r#"[1/1] - "{raw}" yEnc (1/1) 100"#));
         assert_eq!(file.path().unwrap().is_absolute(), expected);
     }
 
     #[test]
     fn test_file_ord_matches_file_number_then_subject() {
-        let f2 = make_file(r#"[2/10] - "b.mkv""#);
-        let f10 = make_file(r#"[10/10] - "a.mkv""#);
-        let unnumbered_a = make_file(r#""a.nfo""#);
-        let unnumbered_r = make_file(r#""release.nfo""#);
+        let f2 = file_with_subject(r#"[2/10] - "b.mkv""#);
+        let f10 = file_with_subject(r#"[10/10] - "a.mkv""#);
+        let unnumbered_a = file_with_subject(r#""a.nfo""#);
+        let unnumbered_r = file_with_subject(r#""release.nfo""#);
 
         let mut files = [unnumbered_r.clone(), f10.clone(), unnumbered_a.clone(), f2.clone()];
         files.sort();
@@ -547,7 +547,7 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn test_file_serde_roundtrip_and_cached_fields() {
-        let file = make_file(r#"[1/1] - "movie.mkv""#);
+        let file = file_with_subject(r#"[1/1] - "movie.mkv""#);
 
         let json = serde_json::to_string(&file).unwrap();
         assert!(!json.contains(r#""cache""#));
