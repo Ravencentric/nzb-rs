@@ -300,19 +300,19 @@ mod tests {
 
     #[test]
     fn test_strip_headers_and_parse_document() {
-        let with_headers = format!("{SAMPLE_HEADER}\n{SAMPLE_BODY}");
-
-        assert_eq!(strip_headers(&with_headers).unwrap(), SAMPLE_BODY);
-        // `roxmltree` rejects the DOCTYPE directly, while `parse_document` strips it first.
-        assert!(Document::parse(&with_headers).is_err());
-        assert!(Document::parse(SAMPLE_BODY).is_ok());
-
         fn extract_subjects<'a>(doc: &'a Document<'a>) -> Vec<&'a str> {
             doc.descendants()
                 .filter(|n| n.has_tag_name("file"))
                 .filter_map(|n| n.attribute("subject"))
                 .collect()
         }
+
+        let with_headers = format!("{SAMPLE_HEADER}\n{SAMPLE_BODY}");
+
+        assert_eq!(strip_headers(&with_headers).unwrap(), SAMPLE_BODY);
+        // `roxmltree` rejects the DOCTYPE directly, while `parse_document` strips it first.
+        assert!(Document::parse(&with_headers).is_err());
+        assert!(Document::parse(SAMPLE_BODY).is_ok());
 
         let expected = ["Here's your file!  abc-mr2a.r01 (1/2)"];
         assert_eq!(extract_subjects(&parse_document(&with_headers).unwrap()), expected);

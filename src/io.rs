@@ -63,7 +63,7 @@ fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileErro
                 });
             }
             // `+ 1` leaves room for `read_to_end`'s final EOF check without doubling the buffer.
-            (meta.len() as usize).saturating_add(1)
+            usize::try_from(meta.len()).unwrap_or(limit).saturating_add(1)
         }
         _ => 0,
     };

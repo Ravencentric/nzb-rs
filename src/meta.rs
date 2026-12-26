@@ -246,7 +246,7 @@ impl Meta {
     ///     <meta type="category">TV</meta>
     /// </head>
     /// ```
-    pub(crate) fn parse(nzb: &roxmltree::Document) -> Self {
+    pub(crate) fn parse(nzb: &roxmltree::Document<'_>) -> Self {
         let mut title: Option<String> = None;
         let mut passwords: Vec<String> = Vec::new();
         let mut tags: Vec<String> = Vec::new();

@@ -197,6 +197,7 @@ pub struct File {
     cache: FileCache,
 }
 
+#[expect(clippy::missing_fields_in_debug, reason = "omits internal memoized cache")]
 impl fmt::Debug for File {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("File")
