@@ -428,29 +428,29 @@ mod tests {
 
     struct ObfuscatedPathCase {
         path: &'static str,
-        expected_name: Option<&'static str>,
+        name: Option<&'static str>,
         is_obfuscated: bool,
     }
 
     #[rstest]
     #[case::nested_obfuscated_unix(ObfuscatedPathCase {
         path: "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv",
-        expected_name: Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"),
+        name: Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"),
         is_obfuscated: true,
     })]
     #[case::nested_clean_windows(ObfuscatedPathCase {
         path: r"C:\Users\bob\Great Distro (2020).iso",
-        expected_name: Some("Great Distro (2020).iso"),
+        name: Some("Great Distro (2020).iso"),
         is_obfuscated: false,
     })]
     #[case::directory_only(ObfuscatedPathCase {
         path: "foo.mkv/",
-        expected_name: None,
+        name: None,
         is_obfuscated: true,
     })]
     fn test_file_obfuscation_with_directory_prefixes(#[case] case: ObfuscatedPathCase) {
         let file = TestFile::with_path(case.path).build();
-        assert_eq!(file.path().map(|p| p.name()), case.expected_name);
+        assert_eq!(file.path().map(|p| p.name()), case.name);
         assert_eq!(file.is_obfuscated(), case.is_obfuscated);
     }
 
