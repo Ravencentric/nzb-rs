@@ -202,7 +202,7 @@ impl Ord for Gaps<'_> {
 impl Hash for Gaps<'_> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let mut count = 0usize;
-        for gap in self.iter() {
+        for gap in self {
             gap.hash(state);
             count += 1;
         }

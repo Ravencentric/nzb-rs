@@ -360,14 +360,14 @@ fn find_filename_start_from_end(before_dot: &str) -> Option<usize> {
 /// file or folder names (where dots are often used without indicating an actual
 /// extension).
 fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
+    const COMMON_EXTENSION_MAX_LEN: usize = 8;
+
     let (stem, ext) = name.rsplit_once('.')?;
 
     // Reject dotfiles (e.g. ".hidden") and path-prefixed dotfiles (e.g. "dir/.hidden", "dir\.hidden").
     if stem.is_empty() || stem.ends_with(['/', '\\']) {
         return None;
     }
-
-    const COMMON_EXTENSION_MAX_LEN: usize = 8;
 
     if ext.is_empty() || ext.len() > COMMON_EXTENSION_MAX_LEN {
         return None;
@@ -395,7 +395,7 @@ pub(crate) fn ext_matches(file_ext: &str, ext: &str) -> bool {
 /// Returns `true` if `ext` is a recognized RAR-related extension (case-insensitive).
 ///
 /// This is a reimplementation of the `RAR_RE` used in SABnzbd:
-/// https://github.com/sabnzbd/sabnzbd/blob/5b3a8fcd3f8586c00c8d38b45f3d4d65d5bd122a/sabnzbd/filesystem.py#L479
+/// <https://github.com/sabnzbd/sabnzbd/blob/5b3a8fcd3f8586c00c8d38b45f3d4d65d5bd122a/sabnzbd/filesystem.py#L479>
 ///
 /// Recognized RAR-related extensions (case-insensitive):
 ///
@@ -883,7 +883,7 @@ mod tests {
             extension: None,
         }
     )]
-    fn test_name_stem_extension_extraction(#[case] subject: &str, #[case] expected: NameParts) {
+    fn test_name_stem_extension_extraction(#[case] subject: &str, #[case] expected: NameParts<'_>) {
         let actual = match file_path_span(subject) {
             Some(span) => {
                 let path = &subject[span.start..span.end.get()];
@@ -1209,7 +1209,7 @@ mod tests {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
-            let j = (state as usize) % (i + 1);
+            let j = usize::try_from(state % (i as u64 + 1)).unwrap();
             shuffled.swap(i, j);
         }
 

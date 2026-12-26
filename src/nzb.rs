@@ -25,6 +25,7 @@ pub struct Nzb {
     split: usize,
 }
 
+#[expect(clippy::missing_fields_in_debug, reason = "omits internal partition index")]
 impl fmt::Debug for Nzb {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Nzb")

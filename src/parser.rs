@@ -13,7 +13,7 @@ use crate::{File, Segment};
 ///
 /// Segments missing required attributes (`bytes`, `number`) or message IDs
 /// are skipped rather than causing a hard error.
-pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
+pub(crate) fn parse_files(nzb: &Document<'_>) -> Result<Vec<File>, NzbParseError> {
     // Cap carried-over capacity at ~128 KiB (4096 * 32 B) to limit overshoot on large-to-small transitions.
     const MAX_PREALLOC_SEGMENTS: usize = 4096;
 
@@ -84,7 +84,7 @@ pub(crate) fn parse_files(nzb: &Document) -> Result<Vec<File>, NzbParseError> {
                         }
                     }
                 }
-                _ => continue,
+                _ => {}
             }
         }
 
