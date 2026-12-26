@@ -363,25 +363,20 @@ mod tests {
     }
 
     #[rstest]
-    #[case("title", MetaType::Title)]
-    #[case("password", MetaType::Password)]
-    #[case("tag", MetaType::Tag)]
-    #[case("category", MetaType::Category)]
-    #[case("TITLE", MetaType::Title)]
-    #[case("PaSsWoRd", MetaType::Password)]
-    #[case("TaG", MetaType::Tag)]
-    #[case("CATEGORY", MetaType::Category)]
-    fn test_metatype_parses_supported_types_case_insensitive(#[case] input: &str, #[case] expected: MetaType) {
-        assert_eq!(MetaType::parse(input), Some(expected));
-    }
-
-    #[rstest]
-    #[case("x-custom")]
-    #[case("unknown")]
-    #[case("")]
-    #[case(" ")]
-    fn test_metatype_rejects_unknown_types(#[case] input: &str) {
-        assert_eq!(MetaType::parse(input), None);
+    #[case::title("title", Some(MetaType::Title))]
+    #[case::password("password", Some(MetaType::Password))]
+    #[case::tag("tag", Some(MetaType::Tag))]
+    #[case::category("category", Some(MetaType::Category))]
+    #[case::upper_title("TITLE", Some(MetaType::Title))]
+    #[case::mixed_password("PaSsWoRd", Some(MetaType::Password))]
+    #[case::mixed_tag("TaG", Some(MetaType::Tag))]
+    #[case::upper_category("CATEGORY", Some(MetaType::Category))]
+    #[case::custom("x-custom", None)]
+    #[case::unknown("unknown", None)]
+    #[case::empty("", None)]
+    #[case::whitespace(" ", None)]
+    fn test_metatype_parse(#[case] input: &str, #[case] expected: Option<MetaType>) {
+        assert_eq!(MetaType::parse(input), expected);
     }
 
     #[test]
@@ -400,8 +395,8 @@ mod tests {
         );
 
         assert_eq!(meta.title(), Some("My Title"));
-        assert_eq!(meta.passwords(), vec!["secret"]);
-        assert_eq!(meta.tags(), vec!["HD"]);
+        assert_eq!(meta.passwords(), ["secret"]);
+        assert_eq!(meta.tags(), ["HD"]);
         assert_eq!(meta.category(), Some("TV"));
         assert_eq!(meta.extras().len(), 0);
     }
@@ -421,32 +416,18 @@ mod tests {
             "#,
         );
 
-        assert_eq!(meta.passwords(), vec!["one", "two"]);
-        assert_eq!(meta.tags(), vec!["HD", "x265"]);
+        assert_eq!(meta.passwords(), ["one", "two"]);
+        assert_eq!(meta.tags(), ["HD", "x265"]);
     }
 
     #[test]
-    fn test_first_title_wins() {
+    fn test_first_single_value_meta_wins() {
         let meta = parse_metadata_from_xml(
             r#"
             <nzb>
                 <head>
                     <meta type="title">First</meta>
                     <meta type="title">Second</meta>
-                </head>
-            </nzb>
-            "#,
-        );
-
-        assert_eq!(meta.title(), Some("First"));
-    }
-
-    #[test]
-    fn test_first_category_wins() {
-        let meta = parse_metadata_from_xml(
-            r#"
-            <nzb>
-                <head>
                     <meta type="category">Movies</meta>
                     <meta type="category">TV</meta>
                 </head>
@@ -454,6 +435,7 @@ mod tests {
             "#,
         );
 
+        assert_eq!(meta.title(), Some("First"));
         assert_eq!(meta.category(), Some("Movies"));
     }
 
@@ -492,7 +474,7 @@ mod tests {
         let extras: Vec<_> = meta.extras().collect();
         assert_eq!(
             extras,
-            vec![
+            [
                 ("imdb", &["tt1234567".to_string()][..]),
                 ("x-custom", &["First".to_string(), "Second".to_string()][..]),
                 ("über", &["unicode".to_string()][..]),
@@ -501,7 +483,7 @@ mod tests {
         assert_eq!(meta.extras().len(), 3);
         assert_eq!(
             meta.extras().rev().map(|(k, _)| k).collect::<Vec<_>>(),
-            vec!["über", "x-custom", "imdb"]
+            ["über", "x-custom", "imdb"]
         );
     }
 
@@ -518,7 +500,7 @@ mod tests {
             "#,
         );
         assert_eq!(meta.title(), Some("Upper"));
-        assert_eq!(meta.passwords(), vec!["secret"]);
+        assert_eq!(meta.passwords(), ["secret"]);
     }
 
     #[test]
@@ -538,7 +520,7 @@ mod tests {
         );
         assert_eq!(meta.title(), None);
         assert_eq!(meta.category(), None);
-        assert_eq!(meta.tags(), vec!["Valid"]);
+        assert_eq!(meta.tags(), ["Valid"]);
     }
 
     #[test]
@@ -560,7 +542,7 @@ mod tests {
             "#,
         );
         assert_eq!(meta.title(), Some("Actual Title"));
-        assert_eq!(meta.passwords(), vec![" padded "]);
+        assert_eq!(meta.passwords(), [" padded "]);
         assert!(meta.tags().is_empty());
         assert_eq!(meta.category(), None);
         assert_eq!(meta.extra("x-note"), [" kept "]);

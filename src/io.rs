@@ -117,6 +117,9 @@ pub(crate) fn decode_bytes(bytes: &[u8]) -> Result<Cow<'_, str>, NzbFromBytesErr
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "gzip")]
+    use rstest::rstest;
+
     use super::*;
 
     #[test]
@@ -166,7 +169,7 @@ mod tests {
     }
 
     #[cfg(feature = "gzip")]
-    #[rstest::rstest]
+    #[rstest]
     #[case::normal_trailer(100, Some(2_000), MAX_INPUT_SIZE, 2_001)]
     #[case::small_trailer_uses_input_len(100, Some(10), MAX_INPUT_SIZE, 101)]
     #[case::truncated_ignores_trailer(10, None, MAX_INPUT_SIZE, 11)]

@@ -602,39 +602,29 @@ impl<'a> IntoIterator for &Par2<'a> {
 mod tests {
     use std::fs;
 
+    use jiff::Timestamp;
+    use rstest::rstest;
+
     use super::*;
+    use crate::Segment;
+
+    const TS: i64 = 1_706_440_708;
+
+    fn make_file(poster: &str, subject: &str, group: &str, size: u32) -> File {
+        let ts = Timestamp::from_second(TS).unwrap();
+        let seg = Segment::new(1, size, "id@example").unwrap();
+        File::new(poster, ts, subject, [group], [seg]).unwrap()
+    }
 
     #[test]
     fn test_primary_picks_first_largest_on_size_tie() {
-        let nzb = Nzb::parse(
-            r#"
-            <nzb>
-                <file poster="poster" date="1071674882" subject="[1/3] - &quot;movie.part01.rar&quot; yEnc (1/1) 500">
-                    <groups>
-                        <group>alt.binaries.test</group>
-                    </groups>
-                    <segments>
-                        <segment bytes="500" number="1">p1@example</segment>
-                    </segments>
-                </file>
-                <file poster="poster" date="1071674882" subject="[2/3] - &quot;movie.part02.rar&quot; yEnc (1/1) 500">
-                    <groups>
-                        <group>alt.binaries.test</group>
-                    </groups>
-                    <segments>
-                        <segment bytes="500" number="1">p2@example</segment>
-                    </segments>
-                </file>
-                <file poster="poster" date="1071674882" subject="[3/3] - &quot;movie.part03.rar&quot; yEnc (1/1) 200">
-                    <groups>
-                        <group>alt.binaries.test</group>
-                    </groups>
-                    <segments>
-                        <segment bytes="200" number="1">p3@example</segment>
-                    </segments>
-                </file>
-            </nzb>
-            "#,
+        let nzb = Nzb::new(
+            Meta::new(),
+            [
+                make_file("poster", r#"[1/3] - "movie.part01.rar" yEnc (1/1) 500"#, "g", 500),
+                make_file("poster", r#"[2/3] - "movie.part02.rar" yEnc (1/1) 500"#, "g", 500),
+                make_file("poster", r#"[3/3] - "movie.part03.rar" yEnc (1/1) 200"#, "g", 200),
+            ],
         )
         .unwrap();
 
@@ -643,19 +633,12 @@ mod tests {
 
     #[test]
     fn test_par2_percentage_zero_total_size_returns_zero() {
-        let nzb = Nzb::parse(
-            r#"
-            <nzb>
-                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
-                    <groups><group>alt.binaries.test</group></groups>
-                    <segments><segment bytes="0" number="1">m1@example</segment></segments>
-                </file>
-                <file poster="poster" date="1071674882" subject="&quot;movie.par2&quot;">
-                    <groups><group>alt.binaries.test</group></groups>
-                    <segments><segment bytes="0" number="1">p1@example</segment></segments>
-                </file>
-            </nzb>
-            "#,
+        let nzb = Nzb::new(
+            Meta::new(),
+            [
+                make_file("poster", r#""movie.mkv""#, "g", 0),
+                make_file("poster", r#""movie.par2""#, "g", 0),
+            ],
         )
         .unwrap();
 
@@ -663,9 +646,11 @@ mod tests {
         assert_eq!(nzb.par2().percentage(), 0.0);
     }
 
-    #[test]
-    fn test_from_bytes_plain_utf8() {
-        let bytes = fs::read("tests/nzbs/spec_example.nzb").unwrap();
+    #[rstest]
+    #[case::plain("tests/nzbs/spec_example.nzb")]
+    #[cfg_attr(feature = "gzip", case::gzip("tests/nzbs/spec_example.nzb.gz"))]
+    fn test_from_bytes_valid(#[case] path: &str) {
+        let bytes = fs::read(path).unwrap();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
         assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
@@ -674,14 +659,6 @@ mod tests {
     fn test_from_bytes_invalid_utf8() {
         let err = Nzb::from_bytes([0xff, 0xfe]).unwrap_err();
         assert!(matches!(err, NzbFromBytesError::Utf8(_)));
-    }
-
-    #[cfg(feature = "gzip")]
-    #[test]
-    fn test_from_bytes_gzip() {
-        let bytes = fs::read("tests/nzbs/spec_example.nzb.gz").unwrap();
-        let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
 
     #[cfg(feature = "gzip")]
@@ -714,19 +691,10 @@ mod tests {
 
     #[test]
     fn test_nzb_new_validation_partitioning_and_par2_view() {
-        use crate::Segment;
-        use jiff::Timestamp;
-
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let make_file = |poster: &str, subject: &str, group: &str, size: u32| {
-            let seg = Segment::new(1, size, "id@example").unwrap();
-            File::new(poster, ts, subject, [group], [seg]).unwrap()
-        };
-
-        let par2_first = make_file("p-par", "[1/4] - \"movie.par2\"", "g.par", 100);
-        let par2_vol = make_file("p-par", "[3/4] - \"movie.vol00+01.par2\"", "g.par", 200);
-        let mkv = make_file("p-main", "[4/4] - \"movie.mkv\"", "g.main", 1000);
-        let nfo = make_file("p-nfo", "[2/4] - \"movie.nfo\"", "g.nfo", 50);
+        let par2_first = make_file("p-par", r#"[1/4] - "movie.par2""#, "g.par", 100);
+        let par2_vol = make_file("p-par", r#"[3/4] - "movie.vol00+01.par2""#, "g.par", 200);
+        let mkv = make_file("p-main", r#"[4/4] - "movie.mkv""#, "g.main", 1000);
+        let nfo = make_file("p-nfo", r#"[2/4] - "movie.nfo""#, "g.nfo", 50);
 
         assert_eq!(Nzb::new(Meta::new(), []), Err(NzbError::MissingFiles));
         assert_eq!(
@@ -739,18 +707,18 @@ mod tests {
         // Entries are partitioned: content files sorted first, then par2 files sorted.
         assert_eq!(
             nzb.names().collect::<Vec<_>>(),
-            vec!["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
+            ["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
         );
         assert_eq!(
             nzb.names().rev().collect::<Vec<_>>(),
-            vec!["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
+            ["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
         );
         assert_eq!(nzb.entries().len(), 4);
         assert_eq!(nzb.size(), 1350);
         assert_eq!(nzb.posters().len(), 3);
-        assert_eq!(nzb.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo", "p-par"]);
+        assert_eq!(nzb.posters().collect::<Vec<_>>(), ["p-main", "p-nfo", "p-par"]);
         assert_eq!(nzb.groups().len(), 3);
-        assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo", "g.par"]);
+        assert_eq!(nzb.groups().collect::<Vec<_>>(), ["g.main", "g.nfo", "g.par"]);
 
         let files = nzb.files();
         assert_eq!(files.len(), 2);
@@ -770,10 +738,9 @@ mod tests {
         assert_eq!((&files).into_iter().count(), 2);
         assert!(files.has_extension("mkv"));
         assert!(!files.has_extension("par2"));
-        let file_names = nzb.files().names();
-        assert_eq!(file_names.collect::<Vec<_>>(), vec!["movie.nfo", "movie.mkv"]);
-        assert_eq!(files.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo"]);
-        assert_eq!(files.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo"]);
+        assert_eq!(files.names().collect::<Vec<_>>(), ["movie.nfo", "movie.mkv"]);
+        assert_eq!(files.posters().collect::<Vec<_>>(), ["p-main", "p-nfo"]);
+        assert_eq!(files.groups().collect::<Vec<_>>(), ["g.main", "g.nfo"]);
 
         let par2 = nzb.par2();
         assert!(!par2.is_empty());
@@ -792,18 +759,13 @@ mod tests {
         assert_eq!(par2_slice.len(), 2);
         assert_eq!(par2.into_iter().count(), 2);
         assert_eq!((&par2).into_iter().count(), 2);
-
-        let par2_names = nzb.par2().names();
-        assert_eq!(
-            par2_names.collect::<Vec<_>>(),
-            vec!["movie.par2", "movie.vol00+01.par2"]
-        );
+        assert_eq!(par2.names().collect::<Vec<_>>(), ["movie.par2", "movie.vol00+01.par2"]);
         assert_eq!(
             par2.names().rev().collect::<Vec<_>>(),
-            vec!["movie.vol00+01.par2", "movie.par2"]
+            ["movie.vol00+01.par2", "movie.par2"]
         );
-        assert_eq!(par2.posters().collect::<Vec<_>>(), vec!["p-par"]);
-        assert_eq!(par2.groups().collect::<Vec<_>>(), vec!["g.par"]);
+        assert_eq!(par2.posters().collect::<Vec<_>>(), ["p-par"]);
+        assert_eq!(par2.groups().collect::<Vec<_>>(), ["g.par"]);
 
         // Debug omits internal partition offset and Par2 formats as a tuple of its slice.
         assert!(!format!("{nzb:?}").contains("split"));
@@ -812,12 +774,7 @@ mod tests {
 
     #[test]
     fn test_empty_par2_view() {
-        use crate::Segment;
-        use jiff::Timestamp;
-
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let seg = Segment::new(1, 500, "id@example").unwrap();
-        let mkv = File::new("poster", ts, "\"movie.mkv\"", ["g"], [seg]).unwrap();
+        let mkv = make_file("poster", r#""movie.mkv""#, "g", 500);
         let nzb = Nzb::new(Meta::new(), [mkv]).unwrap();
 
         let par2 = nzb.par2();
@@ -833,194 +790,108 @@ mod tests {
         assert_eq!(par2.groups().len(), 0);
     }
 
-    #[test]
-    fn test_files_is_rar_byte_weighted_and_zero_fallback() {
-        use crate::Segment;
-        use jiff::Timestamp;
-
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let make_file = |subject: &str, size: u32| {
-            let seg = Segment::new(1, size, "id@example").unwrap();
-            File::new("poster", ts, subject, ["g"], [seg]).unwrap()
-        };
-
-        // Scene RAR release with small .nfo and .par2 files.
-        let scene = Nzb::new(
-            Meta::new(),
-            [
-                make_file("[1/4] - \"release.rar\"", 500_000),
-                make_file("[2/4] - \"release.r00\"", 500_000),
-                make_file("[3/4] - \"release.nfo\"", 2_000),
-                make_file("[4/4] - \"release.par2\"", 200_000),
-            ],
-        )
-        .unwrap();
-        assert!(scene.files().is_rar());
-
-        // Exact 50/50 byte split is treated as RAR (>= 50%).
-        let half = Nzb::new(
-            Meta::new(),
-            [make_file("\"archive.rar\"", 100), make_file("\"video.mkv\"", 100)],
-        )
-        .unwrap();
-        assert!(half.files().is_rar());
-
-        // Odd total boundaries: 51 vs 50 is RAR, 50 vs 51 is not.
-        let odd_majority = Nzb::new(
-            Meta::new(),
-            [make_file("\"archive.rar\"", 51), make_file("\"video.mkv\"", 50)],
-        )
-        .unwrap();
-        assert!(odd_majority.files().is_rar());
-
-        let minority = Nzb::new(
-            Meta::new(),
-            [make_file("\"archive.rar\"", 50), make_file("\"video.mkv\"", 51)],
-        )
-        .unwrap();
-        assert!(!minority.files().is_rar());
-
-        // Zero-byte files do not affect byte-weighted outcome when total > 0.
-        let mixed_zero = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"video.mkv\"", 100),
-                make_file("\"a.rar\"", 0),
-                make_file("\"b.r00\"", 0),
-            ],
-        )
-        .unwrap();
-        assert!(!mixed_zero.files().is_rar());
-
-        // Tie reached on the final file after a large non-RAR file.
-        let late_tie = Nzb::new(
-            Meta::new(),
-            [
-                make_file("[1/3] - \"video.mkv\"", 100),
-                make_file("[2/3] - \"a.rar\"", 50),
-                make_file("[3/3] - \"b.r00\"", 50),
-            ],
-        )
-        .unwrap();
-        assert!(late_tie.files().is_rar());
-
-        // Zero-size fallback uses >= 50% of count.
-        let zero_half = Nzb::new(
-            Meta::new(),
-            [make_file("\"archive.rar\"", 0), make_file("\"video.mkv\"", 0)],
-        )
-        .unwrap();
-        assert!(zero_half.files().is_rar());
-
-        let zero_minority = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"archive.rar\"", 0),
-                make_file("\"video1.mkv\"", 0),
-                make_file("\"video2.mkv\"", 0),
-            ],
-        )
-        .unwrap();
-        assert!(!zero_minority.files().is_rar());
+    #[rstest]
+    #[case::scene_release(
+        &[
+            (r#"[1/4] - "release.rar""#, 500_000),
+            (r#"[2/4] - "release.r00""#, 500_000),
+            (r#"[3/4] - "release.nfo""#, 2_000),
+            (r#"[4/4] - "release.par2""#, 200_000),
+        ],
+        true
+    )]
+    #[case::exact_half_split(&[(r#""archive.rar""#, 100), (r#""video.mkv""#, 100)], true)]
+    #[case::odd_majority(&[(r#""archive.rar""#, 51), (r#""video.mkv""#, 50)], true)]
+    #[case::odd_minority(&[(r#""archive.rar""#, 50), (r#""video.mkv""#, 51)], false)]
+    #[case::mixed_zero_bytes(
+        &[(r#""video.mkv""#, 100), (r#""a.rar""#, 0), (r#""b.r00""#, 0)],
+        false
+    )]
+    #[case::late_tie(
+        &[
+            (r#"[1/3] - "video.mkv""#, 100),
+            (r#"[2/3] - "a.rar""#, 50),
+            (r#"[3/3] - "b.r00""#, 50),
+        ],
+        true
+    )]
+    #[case::zero_size_half(&[(r#""archive.rar""#, 0), (r#""video.mkv""#, 0)], true)]
+    #[case::zero_size_minority(
+        &[(r#""archive.rar""#, 0), (r#""video1.mkv""#, 0), (r#""video2.mkv""#, 0)],
+        false
+    )]
+    fn test_files_is_rar(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
+        let files = entries
+            .iter()
+            .map(|&(subject, size)| make_file("poster", subject, "g", size));
+        let nzb = Nzb::new(Meta::new(), files).unwrap();
+        assert_eq!(nzb.files().is_rar(), expected);
     }
 
-    #[test]
-    fn test_files_is_obfuscated_byte_weighted_and_zero_fallback() {
-        use crate::Segment;
-        use jiff::Timestamp;
-
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
-        let make_file = |subject: &str, size: u32| {
-            let seg = Segment::new(1, size, "id@example").unwrap();
-            File::new("poster", ts, subject, ["g"], [seg]).unwrap()
-        };
-
-        // Mostly readable payload with one tiny obfuscated file is not obfuscated.
-        let mostly_clean = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 10_000),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 100),
-            ],
-        )
-        .unwrap();
-        assert!(!mostly_clean.files().is_obfuscated());
-
-        // Mostly obfuscated payload with a tiny readable .nfo is obfuscated.
-        let mostly_obf = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 10_000),
-                make_file("\"Big Buck Bunny - S01E01.nfo\"", 100),
-            ],
-        )
-        .unwrap();
-        assert!(mostly_obf.files().is_obfuscated());
-
-        // Exact 50/50 byte split is obfuscated (>= 50%).
-        let half = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 100),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 100),
-            ],
-        )
-        .unwrap();
-        assert!(half.files().is_obfuscated());
-
-        // Odd total boundaries: 51 vs 50 is obfuscated, 50 vs 51 is not.
-        let odd_majority = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 50),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 51),
-            ],
-        )
-        .unwrap();
-        assert!(odd_majority.files().is_obfuscated());
-
-        let odd_minority = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 51),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 50),
-            ],
-        )
-        .unwrap();
-        assert!(!odd_minority.files().is_obfuscated());
-
-        // Zero-byte files do not affect byte-weighted outcome when total > 0.
-        let mixed_zero = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 100),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
-                make_file("\"b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin\"", 0),
-            ],
-        )
-        .unwrap();
-        assert!(!mixed_zero.files().is_obfuscated());
-
-        // Zero-size fallback uses >= 50% of count.
-        let zero_half = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 0),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
-            ],
-        )
-        .unwrap();
-        assert!(zero_half.files().is_obfuscated());
-
-        let zero_minority = Nzb::new(
-            Meta::new(),
-            [
-                make_file("\"Big Buck Bunny - S01E01.mkv\"", 0),
-                make_file("\"Big Buck Bunny - S01E02.mkv\"", 0),
-                make_file("\"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin\"", 0),
-            ],
-        )
-        .unwrap();
-        assert!(!zero_minority.files().is_obfuscated());
+    #[rstest]
+    #[case::mostly_clean(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 10_000),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 100),
+        ],
+        false
+    )]
+    #[case::mostly_obfuscated(
+        &[
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 10_000),
+            (r#""Big Buck Bunny - S01E01.nfo""#, 100),
+        ],
+        true
+    )]
+    #[case::exact_half_split(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 100),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 100),
+        ],
+        true
+    )]
+    #[case::odd_majority(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 50),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 51),
+        ],
+        true
+    )]
+    #[case::odd_minority(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 51),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 50),
+        ],
+        false
+    )]
+    #[case::mixed_zero_bytes(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 100),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 0),
+            (r#""b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin""#, 0),
+        ],
+        false
+    )]
+    #[case::zero_size_half(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 0),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 0),
+        ],
+        true
+    )]
+    #[case::zero_size_minority(
+        &[
+            (r#""Big Buck Bunny - S01E01.mkv""#, 0),
+            (r#""Big Buck Bunny - S01E02.mkv""#, 0),
+            (r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#, 0),
+        ],
+        false
+    )]
+    fn test_files_is_obfuscated(#[case] entries: &[(&str, u32)], #[case] expected: bool) {
+        let files = entries
+            .iter()
+            .map(|&(subject, size)| make_file("poster", subject, "g", size));
+        let nzb = Nzb::new(Meta::new(), files).unwrap();
+        assert_eq!(nzb.files().is_obfuscated(), expected);
     }
 }

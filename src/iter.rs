@@ -260,10 +260,10 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("p", "[1/4] - \"a.mkv\"", &["g"]),
+                make_file("p", r#"[1/4] - "a.mkv""#, &["g"]),
                 make_file("p", "[2/4] - no filename here", &["g"]),
-                make_file("p", "[3/4] - \"b.mkv\"", &["g"]),
-                make_file("p", "[4/4] - \"c.mkv\"", &["g"]),
+                make_file("p", r#"[3/4] - "b.mkv""#, &["g"]),
+                make_file("p", r#"[4/4] - "c.mkv""#, &["g"]),
             ],
         )
         .unwrap();
@@ -275,7 +275,7 @@ mod tests {
         assert_eq!(names.next_back(), Some("b.mkv"));
         assert_eq!(names.next(), None);
         assert_eq!(names.next(), None);
-        assert_eq!(cloned.collect::<Vec<_>>(), vec!["a.mkv", "b.mkv", "c.mkv"]);
+        assert_eq!(cloned.collect::<Vec<_>>(), ["a.mkv", "b.mkv", "c.mkv"]);
     }
 
     #[test]
@@ -283,11 +283,11 @@ mod tests {
         let nzb = Nzb::new(
             Meta::new(),
             [
-                make_file("z-poster", "[1/5] - \"a.mkv\"", &["g.b", "g.a"]),
-                make_file("a-poster", "[2/5] - \"b.mkv\"", &["g.c", "g.a"]),
-                make_file("z-poster", "[3/5] - \"c.mkv\"", &["g.b", "g.a"]),
-                make_file("z-poster", "[4/5] - \"d.mkv\"", &["g.b", "g.a"]),
-                make_file("m-poster", "[5/5] - \"e.mkv\"", &["g.a"]),
+                make_file("z-poster", r#"[1/5] - "a.mkv""#, &["g.b", "g.a"]),
+                make_file("a-poster", r#"[2/5] - "b.mkv""#, &["g.c", "g.a"]),
+                make_file("z-poster", r#"[3/5] - "c.mkv""#, &["g.b", "g.a"]),
+                make_file("z-poster", r#"[4/5] - "d.mkv""#, &["g.b", "g.a"]),
+                make_file("m-poster", r#"[5/5] - "e.mkv""#, &["g.a"]),
             ],
         )
         .unwrap();
@@ -302,10 +302,7 @@ mod tests {
         assert_eq!(posters.len(), 0);
         assert_eq!(posters.next(), None);
         assert_eq!(posters.next(), None);
-        assert_eq!(
-            posters_clone.collect::<Vec<_>>(),
-            vec!["a-poster", "m-poster", "z-poster"]
-        );
+        assert_eq!(posters_clone.collect::<Vec<_>>(), ["a-poster", "m-poster", "z-poster"]);
 
         let mut groups = nzb.groups();
         let groups_clone = groups.clone();
@@ -315,7 +312,7 @@ mod tests {
         assert_eq!(groups.next(), Some("g.b"));
         assert_eq!(groups.len(), 0);
         assert_eq!(groups.next(), None);
-        assert_eq!(groups_clone.collect::<Vec<_>>(), vec!["g.a", "g.b", "g.c"]);
+        assert_eq!(groups_clone.collect::<Vec<_>>(), ["g.a", "g.b", "g.c"]);
     }
 
     #[test]
@@ -331,6 +328,6 @@ mod tests {
         assert_eq!(extras.next(), Some(("b", &["2".to_string()][..])));
         assert_eq!(extras.next(), None);
         assert_eq!(extras.next(), None);
-        assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), ["a", "b", "c"]);
     }
 }
