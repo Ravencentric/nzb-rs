@@ -321,20 +321,20 @@ mod tests {
 
     struct StripCase {
         input: &'static str,
-        output: &'static str,
+        expected: &'static str,
     }
 
     #[rstest]
-    #[case::two_byte_crossing_offset_5(StripCase { input: "ééé", output: "ééé" })]
-    #[case::two_byte_crossing_offset_9(StripCase { input: "ééééé", output: "ééééé" })]
-    #[case::four_byte_crossing_offset_5(StripCase { input: "🦀🦀", output: "🦀🦀" })]
-    #[case::four_byte_crossing_offset_9(StripCase { input: "🦀🦀🦀", output: "🦀🦀🦀" })]
+    #[case::two_byte_crossing_offset_5(StripCase { input: "ééé", expected: "ééé" })]
+    #[case::two_byte_crossing_offset_9(StripCase { input: "ééééé", expected: "ééééé" })]
+    #[case::four_byte_crossing_offset_5(StripCase { input: "🦀🦀", expected: "🦀🦀" })]
+    #[case::four_byte_crossing_offset_9(StripCase { input: "🦀🦀🦀", expected: "🦀🦀🦀" })]
     #[case::after_xml_decl(StripCase {
         input: r#"<?xml version="1.0"?>🦀🦀🦀"#,
-        output: "🦀🦀🦀",
+        expected: "🦀🦀🦀",
     })]
     fn test_strip_headers_multibyte_utf8_no_panic(#[case] case: StripCase) {
-        assert_eq!(strip_headers(case.input).unwrap(), case.output);
+        assert_eq!(strip_headers(case.input).unwrap(), case.expected);
         assert!(matches!(parse_document(case.input), Err(NzbParseError::XmlSyntax(_))));
     }
 
