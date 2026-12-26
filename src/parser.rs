@@ -285,10 +285,43 @@ mod tests {
         assert_eq!(files[1].posted_at(), Timestamp::UNIX_EPOCH);
     }
 
+    #[test]
+    fn test_malformed_segments_skipped() {
+        let files = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment number="1">missing-bytes@example</segment>
+                        <segment bytes="100">missing-number@example</segment>
+                        <segment bytes="abc" number="1">non-numeric-bytes@example</segment>
+                        <segment bytes="100" number="abc">non-numeric-number@example</segment>
+                        <segment bytes="4294967296" number="1">overflow-bytes@example</segment>
+                        <segment bytes="100" number="4294967296">overflow-number@example</segment>
+                        <segment bytes="100" number="1">valid@example</segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            files[0].segments().as_slice(),
+            [Segment::new(1, 100, "valid@example").unwrap()]
+        );
+    }
+
     #[rstest]
     #[case::minus_one("-1")]
     #[case::far_past("-100000")]
-    fn test_negative_date_rejected(#[case] date: &str) {
+    #[case::above_timestamp_max("253402300800")]
+    #[case::u64_overflow("99999999999999999999")]
+    #[case::non_numeric("not-a-number")]
+    fn test_invalid_date_rejected(#[case] date: &str) {
         let xml = format!(
             r#"
             <nzb>

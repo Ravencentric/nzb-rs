@@ -549,6 +549,25 @@ mod tests {
     }
 
     #[test]
+    fn test_empty_head_and_missing_meta_type() {
+        let empty = parse_metadata_from_xml("<nzb><head/></nzb>");
+        assert!(empty.is_empty());
+
+        let meta = parse_metadata_from_xml(
+            r#"
+            <nzb>
+                <head>
+                    <meta>Missing type attribute</meta>
+                    <meta type="title">Kept</meta>
+                </head>
+            </nzb>
+            "#,
+        );
+        assert_eq!(meta.title(), Some("Kept"));
+        assert_eq!(meta.extras().len(), 0);
+    }
+
+    #[test]
     fn test_meta_builder() {
         assert_eq!(Meta::new(), Meta::default());
         assert_eq!(Meta::builder().build(), Meta::default());

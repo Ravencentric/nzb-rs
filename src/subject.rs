@@ -851,6 +851,38 @@ mod tests {
             extension: Some("flac"),
         }
     )]
+    #[case::dot_only_filename(
+        r#"[1/1] - "." yEnc (1/1) 100"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
+    #[case::parent_dir_only(
+        r#"[1/1] - ".." yEnc (1/1) 100"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
+    #[case::trailing_parent_dir_unix(
+        r#"[1/1] - "dir/.." yEnc (1/1) 100"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
+    #[case::trailing_parent_dir_windows(
+        r#"[1/1] - "dir\.." yEnc (1/1) 100"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
     fn test_name_stem_extension_extraction(#[case] subject: &str, #[case] expected: NameParts) {
         let actual = match file_path_span(subject) {
             Some(span) => {
@@ -1020,6 +1052,9 @@ mod tests {
         "[BlaBla] something [More] something b2.bef89a622e4a23f07b0d3757ad5e8a.a0 [Brrr]"
     )]
     #[case::hex_30_bracketed_min_len("[0123456789abcdef0123456789abcd][a].mkv")] // exact 35-byte minimum for 30 hex + 2 bracketed words
+    #[case::bracketed_30_hex_overrides_clear_name("Ab Cd [0123456789abcdef0123456789abcd][a].mkv")]
+    #[case::upper_lower_ratio_over_quarter("Abcd.mkv")] // 1 upper, 3 lower: 1 * 4 > 3
+    #[case::two_upper_ratio_over_quarter("ABcdefghi.mkv")] // 2 upper, 7 lower: 2 * 4 > 7
     #[case::non_ascii_all_caps("ÜÄÖÉÈ.mkv")] // non-ASCII all-caps
     fn test_sabnzbd_is_obfuscated_true(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
@@ -1044,6 +1079,9 @@ mod tests {
     #[case::spaced_two_words_no_ext("Lorem Ipsum")]
     #[case::non_ascii_underscored("Été_2024_Épisode.mkv")] // non-ASCII clear name
     #[case::non_ascii_capitalized("Überhaupt.mkv")] // non-ASCII starts with uppercase, mostly lowercase
+    #[case::bracketed_29_hex_stays_clear("Ab Cd [0123456789abcdef0123456789abc][a].mkv")]
+    #[case::upper_lower_ratio_exact_quarter("Abcde.mkv")] // 1 upper, 4 lower: 1 * 4 <= 4
+    #[case::two_upper_ratio_exact_quarter("ABcdefghij.mkv")] // 2 upper, 8 lower: 2 * 4 <= 8
     fn test_sabnzbd_is_obfuscated_false(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(!is_obfuscated(filestem));

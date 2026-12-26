@@ -244,8 +244,10 @@ impl FusedIterator for GapsIter<'_> {}
 
 #[cfg(test)]
 mod tests {
-    use crate::Meta;
-    use crate::testing::{TestFile, nzb};
+    use std::range::RangeInclusive;
+
+    use crate::testing::{TestFile, nzb, segments};
+    use crate::{Meta, Segments};
 
     #[test]
     fn test_names_double_ended_clone_and_fused() {
@@ -321,5 +323,22 @@ mod tests {
         assert_eq!(extras.next(), None);
         assert_eq!(extras.next(), None);
         assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn test_gaps_iter_clone_and_fused() {
+        let segs = segments([3, 4, 7]);
+        let mut gaps = Segments::new(&segs).gaps().iter();
+
+        assert_eq!(gaps.next(), Some(RangeInclusive::from(1..=2)));
+
+        let mut cloned = gaps.clone();
+        assert_eq!(gaps.next(), Some(RangeInclusive::from(5..=6)));
+        assert_eq!(gaps.next(), None);
+        assert_eq!(gaps.next(), None);
+
+        assert_eq!(cloned.next(), Some(RangeInclusive::from(5..=6)));
+        assert_eq!(cloned.next(), None);
+        assert_eq!(cloned.next(), None);
     }
 }

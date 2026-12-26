@@ -638,6 +638,17 @@ mod tests {
         assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
 
+    #[rstest]
+    #[case::plain(b"<not-nzb/>".to_vec())]
+    #[cfg_attr(feature = "gzip", case::gzip(gzip(b"<not-nzb/>")))]
+    fn test_from_bytes_parse_error(#[case] bytes: Vec<u8>) {
+        let err = Nzb::from_bytes(&bytes).unwrap_err();
+        assert!(matches!(
+            err,
+            NzbFromBytesError::Parse(NzbParseError::InvalidRootElement)
+        ));
+    }
+
     #[test]
     fn test_from_bytes_invalid_utf8() {
         let err = Nzb::from_bytes([0xff, 0xfe]).unwrap_err();
