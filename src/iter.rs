@@ -249,10 +249,11 @@ mod tests {
     use super::*;
     use crate::{Meta, Nzb};
 
+    const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
+
     fn make_file(poster: &str, subject: &str, groups: &[&str]) -> File {
-        let ts = Timestamp::from_second(1_706_440_708).unwrap();
         let seg = Segment::new(1, 100, "id@example").unwrap();
-        File::new(poster, ts, subject, groups.iter().copied(), [seg]).unwrap()
+        File::new(poster, TS, subject, groups.iter().copied(), [seg]).unwrap()
     }
 
     #[test]

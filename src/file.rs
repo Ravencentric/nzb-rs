@@ -398,33 +398,30 @@ mod tests {
 
     use super::*;
 
-    const TS: i64 = 1_706_440_708;
+    const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
     fn seg(number: u32) -> Segment {
         Segment::new(number, 100, format!("id{number}@example")).unwrap()
     }
 
     fn make_file(subject: &str) -> File {
-        let ts = Timestamp::from_second(TS).unwrap();
-        File::new("p", ts, subject, ["g"], [seg(1)]).unwrap()
+        File::new("p", TS, subject, ["g"], [seg(1)]).unwrap()
     }
 
     #[test]
     fn test_file_validation_and_normalization() {
-        let ts = Timestamp::from_second(TS).unwrap();
-
         assert_eq!(
-            File::new("poster", ts, "sub", ["   ", ""], [seg(1)]),
+            File::new("poster", TS, "sub", ["   ", ""], [seg(1)]),
             Err(FileError::MissingGroups)
         );
         assert_eq!(
-            File::new("poster", ts, "sub", ["alt.binaries.test"], []),
+            File::new("poster", TS, "sub", ["alt.binaries.test"], []),
             Err(FileError::MissingSegments)
         );
 
         let file = File::new(
             "",
-            ts,
+            TS,
             "",
             [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
             [seg(2), seg(1)],

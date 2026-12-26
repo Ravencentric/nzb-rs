@@ -608,12 +608,11 @@ mod tests {
     use super::*;
     use crate::Segment;
 
-    const TS: i64 = 1_706_440_708;
+    const TS: Timestamp = Timestamp::constant(1_706_440_708, 0);
 
     fn make_file(poster: &str, subject: &str, group: &str, size: u32) -> File {
-        let ts = Timestamp::from_second(TS).unwrap();
         let seg = Segment::new(1, size, "id@example").unwrap();
-        File::new(poster, ts, subject, [group], [seg]).unwrap()
+        File::new(poster, TS, subject, [group], [seg]).unwrap()
     }
 
     #[test]
