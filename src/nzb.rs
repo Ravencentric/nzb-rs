@@ -15,7 +15,12 @@ use crate::parser::parse_files;
 use crate::subject;
 use crate::xml;
 
-/// Represents an NZB.
+/// An NZB document containing metadata and file entries.
+///
+/// An `Nzb` always contains at least one non-`.par2` file (accessible via
+/// [`files`](Self::files)), alongside any optional `.par2` recovery files
+/// (accessible via [`par2`](Self::par2)) and `<head>` metadata
+/// ([`meta`](Self::meta)).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Nzb {
