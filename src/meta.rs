@@ -666,14 +666,18 @@ mod tests {
         assert_eq!(explicit.extras().len(), 0);
     }
 
+    #[test]
+    fn test_meta_is_empty() {
+        assert!(Meta::new().is_empty());
+    }
+
     #[rstest]
-    #[case::empty(Meta::new(), true)]
-    #[case::title(Meta::builder().title("My Release").build(), false)]
-    #[case::category(Meta::builder().category("Movies").build(), false)]
-    #[case::password(Meta::builder().password("secret").build(), false)]
-    #[case::tag(Meta::builder().tag("HD").build(), false)]
-    #[case::extra(Meta::builder().extra("imdb", "tt1234567").build(), false)]
-    fn test_meta_is_empty(#[case] meta: Meta, #[case] expected: bool) {
-        assert_eq!(meta.is_empty(), expected);
+    #[case::title(Meta::builder().title("My Release").build())]
+    #[case::category(Meta::builder().category("Movies").build())]
+    #[case::password(Meta::builder().password("secret").build())]
+    #[case::tag(Meta::builder().tag("HD").build())]
+    #[case::extra(Meta::builder().extra("imdb", "tt1234567").build())]
+    fn test_meta_is_not_empty(#[case] meta: Meta) {
+        assert!(!meta.is_empty());
     }
 }

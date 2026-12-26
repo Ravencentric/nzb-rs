@@ -796,142 +796,94 @@ mod tests {
         assert_eq!(par2.groups().len(), 0);
     }
 
-    struct RarCase {
-        files: Vec<TestFile>,
-        is_rar: bool,
+    #[rstest]
+    #[case::scene_release(vec![
+        TestFile::new(r#"[1/4] - "release.rar""#).size(500_000),
+        TestFile::new(r#"[2/4] - "release.r00""#).size(500_000),
+        TestFile::new(r#"[3/4] - "release.nfo""#).size(2_000),
+        TestFile::new(r#"[4/4] - "release.par2""#).size(200_000),
+    ])]
+    #[case::exact_half_split(vec![
+        TestFile::new(r#""archive.rar""#).size(100),
+        TestFile::new(r#""video.mkv""#).size(100),
+    ])]
+    #[case::odd_majority(vec![
+        TestFile::new(r#""archive.rar""#).size(51),
+        TestFile::new(r#""video.mkv""#).size(50),
+    ])]
+    #[case::late_tie(vec![
+        TestFile::new(r#"[1/3] - "video.mkv""#).size(100),
+        TestFile::new(r#"[2/3] - "a.rar""#).size(50),
+        TestFile::new(r#"[3/3] - "b.r00""#).size(50),
+    ])]
+    #[case::zero_size_half(vec![
+        TestFile::new(r#""archive.rar""#).size(0),
+        TestFile::new(r#""video.mkv""#).size(0),
+    ])]
+    fn test_files_is_rar_true(#[case] files: Vec<TestFile>) {
+        assert!(nzb(files).files().is_rar());
     }
 
     #[rstest]
-    #[case::scene_release(RarCase {
-        files: vec![
-            TestFile::new(r#"[1/4] - "release.rar""#).size(500_000),
-            TestFile::new(r#"[2/4] - "release.r00""#).size(500_000),
-            TestFile::new(r#"[3/4] - "release.nfo""#).size(2_000),
-            TestFile::new(r#"[4/4] - "release.par2""#).size(200_000),
-        ],
-        is_rar: true,
-    })]
-    #[case::exact_half_split(RarCase {
-        files: vec![
-            TestFile::new(r#""archive.rar""#).size(100),
-            TestFile::new(r#""video.mkv""#).size(100),
-        ],
-        is_rar: true,
-    })]
-    #[case::odd_majority(RarCase {
-        files: vec![
-            TestFile::new(r#""archive.rar""#).size(51),
-            TestFile::new(r#""video.mkv""#).size(50),
-        ],
-        is_rar: true,
-    })]
-    #[case::odd_minority(RarCase {
-        files: vec![
-            TestFile::new(r#""archive.rar""#).size(50),
-            TestFile::new(r#""video.mkv""#).size(51),
-        ],
-        is_rar: false,
-    })]
-    #[case::mixed_zero_bytes(RarCase {
-        files: vec![
-            TestFile::new(r#""video.mkv""#).size(100),
-            TestFile::new(r#""a.rar""#).size(0),
-            TestFile::new(r#""b.r00""#).size(0),
-        ],
-        is_rar: false,
-    })]
-    #[case::late_tie(RarCase {
-        files: vec![
-            TestFile::new(r#"[1/3] - "video.mkv""#).size(100),
-            TestFile::new(r#"[2/3] - "a.rar""#).size(50),
-            TestFile::new(r#"[3/3] - "b.r00""#).size(50),
-        ],
-        is_rar: true,
-    })]
-    #[case::zero_size_half(RarCase {
-        files: vec![
-            TestFile::new(r#""archive.rar""#).size(0),
-            TestFile::new(r#""video.mkv""#).size(0),
-        ],
-        is_rar: true,
-    })]
-    #[case::zero_size_minority(RarCase {
-        files: vec![
-            TestFile::new(r#""archive.rar""#).size(0),
-            TestFile::new(r#""video1.mkv""#).size(0),
-            TestFile::new(r#""video2.mkv""#).size(0),
-        ],
-        is_rar: false,
-    })]
-    fn test_files_is_rar(#[case] case: RarCase) {
-        assert_eq!(nzb(case.files).files().is_rar(), case.is_rar);
-    }
-
-    struct ObfuscatedCase {
-        files: Vec<TestFile>,
-        is_obfuscated: bool,
+    #[case::odd_minority(vec![
+        TestFile::new(r#""archive.rar""#).size(50),
+        TestFile::new(r#""video.mkv""#).size(51),
+    ])]
+    #[case::mixed_zero_bytes(vec![
+        TestFile::new(r#""video.mkv""#).size(100),
+        TestFile::new(r#""a.rar""#).size(0),
+        TestFile::new(r#""b.r00""#).size(0),
+    ])]
+    #[case::zero_size_minority(vec![
+        TestFile::new(r#""archive.rar""#).size(0),
+        TestFile::new(r#""video1.mkv""#).size(0),
+        TestFile::new(r#""video2.mkv""#).size(0),
+    ])]
+    fn test_files_is_rar_false(#[case] files: Vec<TestFile>) {
+        assert!(!nzb(files).files().is_rar());
     }
 
     #[rstest]
-    #[case::mostly_clean(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(10_000),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
-        ],
-        is_obfuscated: false,
-    })]
-    #[case::mostly_obfuscated(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(10_000),
-            TestFile::new(r#""Big Buck Bunny - S01E01.nfo""#).size(100),
-        ],
-        is_obfuscated: true,
-    })]
-    #[case::exact_half_split(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
-        ],
-        is_obfuscated: true,
-    })]
-    #[case::odd_majority(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(50),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(51),
-        ],
-        is_obfuscated: true,
-    })]
-    #[case::odd_minority(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(51),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(50),
-        ],
-        is_obfuscated: false,
-    })]
-    #[case::mixed_zero_bytes(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
-            TestFile::new(r#""b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin""#).size(0),
-        ],
-        is_obfuscated: false,
-    })]
-    #[case::zero_size_half(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
-        ],
-        is_obfuscated: true,
-    })]
-    #[case::zero_size_minority(ObfuscatedCase {
-        files: vec![
-            TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
-            TestFile::new(r#""Big Buck Bunny - S01E02.mkv""#).size(0),
-            TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
-        ],
-        is_obfuscated: false,
-    })]
-    fn test_files_is_obfuscated(#[case] case: ObfuscatedCase) {
-        assert_eq!(nzb(case.files).files().is_obfuscated(), case.is_obfuscated);
+    #[case::mostly_obfuscated(vec![
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(10_000),
+        TestFile::new(r#""Big Buck Bunny - S01E01.nfo""#).size(100),
+    ])]
+    #[case::exact_half_split(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
+    ])]
+    #[case::odd_majority(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(50),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(51),
+    ])]
+    #[case::zero_size_half(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
+    ])]
+    fn test_files_is_obfuscated_true(#[case] files: Vec<TestFile>) {
+        assert!(nzb(files).files().is_obfuscated());
+    }
+
+    #[rstest]
+    #[case::mostly_clean(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(10_000),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
+    ])]
+    #[case::odd_minority(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(51),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(50),
+    ])]
+    #[case::mixed_zero_bytes(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
+        TestFile::new(r#""b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin""#).size(0),
+    ])]
+    #[case::zero_size_minority(vec![
+        TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
+        TestFile::new(r#""Big Buck Bunny - S01E02.mkv""#).size(0),
+        TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
+    ])]
+    fn test_files_is_obfuscated_false(#[case] files: Vec<TestFile>) {
+        assert!(!nzb(files).files().is_obfuscated());
     }
 }
