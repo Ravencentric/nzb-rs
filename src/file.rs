@@ -394,6 +394,8 @@ impl File {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::testing::{TIMESTAMP, TestFile, segments};
 
@@ -424,109 +426,167 @@ mod tests {
         assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
     }
 
-    #[test]
-    fn test_file_name_and_obfuscation_with_directory_prefixes() {
-        let nested_obf =
-            TestFile::with_path("A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv").build();
-        let path = nested_obf.path().unwrap();
-        assert_eq!(path.name(), "599c1c9e2bdfb5114044bf25152b7eaa.mkv");
-        assert_eq!(path.stem(), "599c1c9e2bdfb5114044bf25152b7eaa");
-        assert_eq!(path.extension(), Some("mkv"));
-        assert!(nested_obf.is_obfuscated());
+    struct ObfuscatedPathCase {
+        path: &'static str,
+        name: Option<&'static str>,
+        is_obfuscated: bool,
+    }
 
-        let win = TestFile::with_path(r"C:\Users\bob\Great Distro (2020).iso").build();
-        let path = win.path().unwrap();
-        assert_eq!(path.name(), "Great Distro (2020).iso");
-        assert_eq!(path.stem(), "Great Distro (2020)");
-        assert_eq!(path.extension(), Some("iso"));
-        assert!(!win.is_obfuscated());
+    #[rstest]
+    #[case::nested_obfuscated_unix(ObfuscatedPathCase {
+        path: "A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv",
+        name: Some("599c1c9e2bdfb5114044bf25152b7eaa.mkv"),
+        is_obfuscated: true,
+    })]
+    #[case::nested_clean_windows(ObfuscatedPathCase {
+        path: r"C:\Users\bob\Great Distro (2020).iso",
+        name: Some("Great Distro (2020).iso"),
+        is_obfuscated: false,
+    })]
+    #[case::directory_only(ObfuscatedPathCase {
+        path: "foo.mkv/",
+        name: None,
+        is_obfuscated: true,
+    })]
+    fn test_file_obfuscation_with_directory_prefixes(#[case] case: ObfuscatedPathCase) {
+        let file = TestFile::with_path(case.path).build();
+        assert_eq!(file.path().map(|p| p.name()), case.name);
+        assert_eq!(file.is_obfuscated(), case.is_obfuscated);
+    }
 
-        let dir_only = TestFile::with_path("foo.mkv/").build();
-        assert_eq!(dir_only.path(), None);
-        assert!(!dir_only.has_extension("mkv"));
-        assert!(dir_only.is_obfuscated());
+    #[derive(Debug, PartialEq, Eq)]
+    struct PathParts<'a> {
+        parent: Option<&'a str>,
+        name: &'a str,
+        stem: &'a str,
+        extension: Option<&'a str>,
+    }
+
+    #[rstest]
+    #[case::flat(
+        "movie.mkv",
+        PathParts {
+            parent: None,
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::nested_with_brackets(
+        "Season 1/[04/25] - Song (1/2).flac",
+        PathParts {
+            parent: Some("Season 1"),
+            name: "[04/25] - Song (1/2).flac",
+            stem: "[04/25] - Song (1/2)",
+            extension: Some("flac"),
+        }
+    )]
+    #[case::windows_path(
+        r"C:\Users\bob\Great Distro (2020).iso",
+        PathParts {
+            parent: Some(r"C:\Users\bob"),
+            name: "Great Distro (2020).iso",
+            stem: "Great Distro (2020)",
+            extension: Some("iso"),
+        }
+    )]
+    #[case::unix_root(
+        "/movie.mkv",
+        PathParts {
+            parent: Some("/"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::repeated_root_slashes(
+        "///movie.mkv",
+        PathParts {
+            parent: Some("/"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::repeated_inner_slashes(
+        "a/b//movie.mkv",
+        PathParts {
+            parent: Some("a/b"),
+            name: "movie.mkv",
+            stem: "movie",
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::dotfile_in_dir(
+        "dir/.hidden",
+        PathParts {
+            parent: Some("dir"),
+            name: ".hidden",
+            stem: ".hidden",
+            extension: None,
+        }
+    )]
+    fn test_file_path_components(#[case] raw_path: &str, #[case] expected: PathParts<'_>) {
+        let file = TestFile::with_path(raw_path).build();
+        let path = file.path().unwrap();
+        assert_eq!(path.as_str(), raw_path);
+        assert_eq!(
+            PathParts {
+                parent: path.parent(),
+                name: path.name(),
+                stem: path.stem(),
+                extension: path.extension(),
+            },
+            expected
+        );
     }
 
     #[test]
-    fn test_file_path_view_components_and_traits() {
+    fn test_file_path_traits_and_extension_matching() {
         let flat = TestFile::with_path("movie.mkv").build();
+        let nested = TestFile::with_path("Season 1/movie.mkv").build();
         let path = flat.path().unwrap();
+
         assert_eq!(path, "movie.mkv");
         assert_eq!("movie.mkv", path);
-        assert_eq!(path.as_str(), "movie.mkv");
         assert_eq!(path.as_ref(), "movie.mkv");
         assert_eq!(path.to_string(), "movie.mkv");
-        assert_eq!(path.parent(), None);
-        assert_eq!(path.name(), "movie.mkv");
-        assert_eq!(path.stem(), "movie");
-        assert_eq!(path.extension(), Some("mkv"));
+        assert_eq!(format!("{path:?}"), r#"FilePath("movie.mkv")"#);
+        assert!(path > nested.path().unwrap());
 
-        let nested = TestFile::with_path("Season 1/[04/25] - Song (1/2).flac").build();
-        let path = nested.path().unwrap();
-        assert_eq!(path.as_str(), "Season 1/[04/25] - Song (1/2).flac");
-        assert_eq!(path.parent(), Some("Season 1"));
-        assert_eq!(path.name(), "[04/25] - Song (1/2).flac");
-        assert_eq!(path.stem(), "[04/25] - Song (1/2)");
-        assert_eq!(path.extension(), Some("flac"));
-
-        let win = TestFile::with_path(r"C:\Users\bob\Great Distro (2020).iso").build();
-        let path = win.path().unwrap();
-        assert_eq!(path.parent(), Some(r"C:\Users\bob"));
-        assert_eq!(path.name(), "Great Distro (2020).iso");
-        assert_eq!(path.stem(), "Great Distro (2020)");
-        assert_eq!(path.extension(), Some("iso"));
-
-        let rooted = TestFile::with_path("/movie.mkv").build();
-        assert_eq!(rooted.path().unwrap().parent(), Some("/"));
-        assert_eq!(rooted.path().unwrap().name(), "movie.mkv");
-
-        let multi_root = TestFile::with_path("///movie.mkv").build();
-        assert_eq!(multi_root.path().unwrap().parent(), Some("/"));
-        assert_eq!(multi_root.path().unwrap().name(), "movie.mkv");
-
-        let repeated_sep = TestFile::with_path("a/b//movie.mkv").build();
-        assert_eq!(repeated_sep.path().unwrap().parent(), Some("a/b"));
-
-        let dotfile = TestFile::with_path("dir/.hidden").build();
-        let dotpath = dotfile.path().unwrap();
-        assert_eq!(dotpath.parent(), Some("dir"));
-        assert_eq!(dotpath.name(), ".hidden");
-        assert_eq!(dotpath.stem(), ".hidden");
-        assert_eq!(dotpath.extension(), None);
-
-        let dir_only = TestFile::with_path("foo.mkv/").build();
-        assert_eq!(dir_only.path(), None);
-
-        // Additional trait conversions, Debug, Ord, equality, and extension check.
-        let flat_path = flat.path().unwrap();
-        assert_eq!(format!("{flat_path:?}"), r#"FilePath("movie.mkv")"#);
-        assert!(flat_path > nested.path().unwrap());
         let owned = String::from("movie.mkv");
-        assert_eq!(flat_path, owned);
-        assert_eq!(owned, flat_path);
-        let borrowed: &str = flat_path.into();
+        assert_eq!(path, owned);
+        assert_eq!(owned, path);
+
+        let borrowed: &str = path.into();
         assert_eq!(borrowed, "movie.mkv");
-        assert!(flat_path.has_extension("MKV"));
-        assert!(flat_path.has_extension(".mkv"));
-        assert!(!flat_path.has_extension("mp4"));
+
+        assert!(path.has_extension("MKV"));
+        assert!(path.has_extension(".mkv"));
+        assert!(!path.has_extension("mp4"));
     }
 
-    #[rstest::rstest]
-    #[case::unix_root("/movie.mkv", true)]
-    #[case::unix_nested("/etc/passwd", true)]
-    #[case::windows_backslash(r"C:\Users\bob\movie.mkv", true)]
-    #[case::windows_forward_slash("c:/Users/bob/movie.mkv", true)]
-    #[case::windows_unc(r"\\server\share\movie.mkv", true)]
-    #[case::windows_verbatim(r"\\?\C:\movie.mkv", true)]
-    #[case::flat("movie.mkv", false)]
-    #[case::relative_dir("Season 1/movie.mkv", false)]
-    #[case::parent_traversal("../movie.mkv", false)]
-    #[case::drive_relative("C:movie.mkv", false)]
-    #[case::colon_in_title("V: The Complete Series.mkv", false)]
-    #[case::rooted_backslash(r"\movie.mkv", false)]
-    fn test_file_path_is_absolute(#[case] raw: &str, #[case] expected: bool) {
-        let file = TestFile::with_path(raw).build();
-        assert_eq!(file.path().unwrap().is_absolute(), expected);
+    struct AbsolutePathCase {
+        path: &'static str,
+        is_absolute: bool,
+    }
+
+    #[rstest]
+    #[case::unix_root(AbsolutePathCase { path: "/movie.mkv", is_absolute: true })]
+    #[case::unix_nested(AbsolutePathCase { path: "/etc/passwd", is_absolute: true })]
+    #[case::windows_backslash(AbsolutePathCase { path: r"C:\Users\bob\movie.mkv", is_absolute: true })]
+    #[case::windows_forward_slash(AbsolutePathCase { path: "c:/Users/bob/movie.mkv", is_absolute: true })]
+    #[case::windows_unc(AbsolutePathCase { path: r"\\server\share\movie.mkv", is_absolute: true })]
+    #[case::windows_verbatim(AbsolutePathCase { path: r"\\?\C:\movie.mkv", is_absolute: true })]
+    #[case::flat(AbsolutePathCase { path: "movie.mkv", is_absolute: false })]
+    #[case::relative_dir(AbsolutePathCase { path: "Season 1/movie.mkv", is_absolute: false })]
+    #[case::parent_traversal(AbsolutePathCase { path: "../movie.mkv", is_absolute: false })]
+    #[case::drive_relative(AbsolutePathCase { path: "C:movie.mkv", is_absolute: false })]
+    #[case::colon_in_title(AbsolutePathCase { path: "V: The Complete Series.mkv", is_absolute: false })]
+    #[case::rooted_backslash(AbsolutePathCase { path: r"\movie.mkv", is_absolute: false })]
+    fn test_file_path_is_absolute(#[case] case: AbsolutePathCase) {
+        let file = TestFile::with_path(case.path).build();
+        assert_eq!(file.path().unwrap().is_absolute(), case.is_absolute);
     }
 
     #[test]
@@ -543,11 +603,12 @@ mod tests {
 
     #[cfg(feature = "serde")]
     #[test]
-    fn test_file_serde_validation_and_cached_fields() {
+    fn test_file_serde_roundtrip_and_cached_fields() {
         let file = TestFile::new(r#"[1/1] - "movie.mkv""#).build();
 
         let json = serde_json::to_string(&file).unwrap();
-        assert!(!json.contains("\"cache\""));
+        assert!(!json.contains(r#""cache""#));
+
         let roundtripped: File = serde_json::from_str(&json).unwrap();
         assert_eq!(roundtripped, file);
         assert_eq!(roundtripped.path().unwrap().name(), "movie.mkv");
@@ -556,8 +617,12 @@ mod tests {
             r#""movie.mkv""#
         );
         assert_eq!(roundtripped.size(), 100);
+    }
 
-        let empty_groups = r#"{
+    #[cfg(feature = "serde")]
+    #[rstest]
+    #[case::empty_groups(
+        r#"{
             "poster": "poster",
             "posted_at": "2024-01-28T10:38:28Z",
             "subject": "subject",
@@ -569,16 +634,18 @@ mod tests {
                     "message_id": "a@example"
                 }
             ]
-        }"#;
-        assert!(serde_json::from_str::<File>(empty_groups).is_err());
-
-        let empty_segments = r#"{
+        }"#
+    )]
+    #[case::empty_segments(
+        r#"{
             "poster": "poster",
             "posted_at": "2024-01-28T10:38:28Z",
             "subject": "subject",
             "groups": ["alt.binaries.test"],
             "segments": []
-        }"#;
-        assert!(serde_json::from_str::<File>(empty_segments).is_err());
+        }"#
+    )]
+    fn test_file_serde_rejects_invalid(#[case] json: &str) {
+        assert!(serde_json::from_str::<File>(json).is_err());
     }
 }

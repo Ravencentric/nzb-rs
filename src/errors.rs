@@ -273,8 +273,8 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case(NzbError::MissingFiles, NzbParseError::MissingFiles)]
-    #[case(NzbError::OnlyPar2Files, NzbParseError::OnlyPar2Files)]
+    #[case::missing_files(NzbError::MissingFiles, NzbParseError::MissingFiles)]
+    #[case::only_par2_files(NzbError::OnlyPar2Files, NzbParseError::OnlyPar2Files)]
     fn test_from_nzb_error_for_nzb_parse_error(#[case] err: NzbError, #[case] expected: NzbParseError) {
         assert_eq!(NzbParseError::from(err), expected);
     }

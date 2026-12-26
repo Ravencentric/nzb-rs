@@ -582,7 +582,7 @@ mod tests {
     // with a few additional cases added at the end.
     //
     // ---- SABnzbd-derived test cases START ----
-    #[case(
+    #[case::quoted_basic(
         r#"Great stuff (001/143) - "Filename.txt" yEnc (1/1)"#,
         NameParts {
             filename: Some("Filename.txt"),
@@ -590,7 +590,7 @@ mod tests {
             extension: Some("txt"),
         }
     )]
-    #[case(
+    #[case::quoted_par2_volume(
         r#""910a284f98ebf57f6a531cd96da48838.vol01-03.par2" yEnc (1/3)"#,
         NameParts {
             filename: Some("910a284f98ebf57f6a531cd96da48838.vol01-03.par2"),
@@ -598,7 +598,7 @@ mod tests {
             extension: Some("par2"),
         }
     )]
-    #[case(
+    #[case::double_quoted(
         r#"Subject-KrzpfTest [02/30] - ""KrzpfTest.part.nzb"" yEnc"#,
         NameParts {
             filename: Some("KrzpfTest.part.nzb"),
@@ -606,7 +606,7 @@ mod tests {
             extension: Some("nzb"),
         }
     )]
-    #[case(
+    #[case::bracketed_with_empty_quotes(
         r#"[PRiVATE]-[WtFnZb]-[Supertje-_S03E11-12_-blabla_+_blabla_WEBDL-480p.mkv]-[4/12] - "" yEnc 9786 (1/1366)"#,
         NameParts {
             filename: Some("Supertje-_S03E11-12_-blabla_+_blabla_WEBDL-480p.mkv"),
@@ -614,7 +614,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::bracketed_with_prefix_and_empty_quotes(
         r#"[N3wZ] MAlXD245333\\::[PRiVATE]-[WtFnZb]-[Show.S04E04.720p.AMZN.WEBRip.x264-GalaxyTV.mkv]-[1/2] - "" yEnc  293197257 (1/573)"#,
         NameParts {
             filename: Some("Show.S04E04.720p.AMZN.WEBRip.x264-GalaxyTV.mkv"),
@@ -622,7 +622,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::quoted_uuid_without_extension(
         r#"reftestnzb bf1664007a71 [1/6] - "20b9152c-57eb-4d02-9586-66e30b8e3ac2" yEnc (1/22) 15728640"#,
         NameParts {
             filename: Some("20b9152c-57eb-4d02-9586-66e30b8e3ac2"),
@@ -630,7 +630,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::unquoted_re_prefix_with_apostrophe(
         r#"Re: REQ Author Child's The Book-Thanks much - Child, Lee - Author - The Book.epub (1/1)"#,
         NameParts {
             filename: Some("REQ Author Child's The Book-Thanks much - Child, Lee - Author - The Book.epub"),
@@ -638,7 +638,7 @@ mod tests {
             extension: Some("epub"),
         }
     )]
-    #[case(
+    #[case::quoted_single_char_extension(
         r#"63258-0[001/101] - "63258-2.0" yEnc (1/250) (1/250)"#,
         NameParts {
             filename: Some("63258-2.0"),
@@ -646,7 +646,7 @@ mod tests {
             extension: Some("0"),
         }
     )]
-    #[case(
+    #[case::quoted_long_extension(
         r#"63258-0[001/101] - "63258-2.0toolong" yEnc (1/250) (1/250)"#,
         NameParts {
             filename: Some("63258-2.0toolong"),
@@ -654,7 +654,7 @@ mod tests {
             extension: Some("0toolong"),
         }
     )]
-    #[case(
+    #[case::unquoted_music_track_with_bracketed_counter(
         r#"Singer - A Album (2005) - [04/25] - 02 Sweetest Somebody (I Know).flac"#,
         NameParts {
             filename: Some("Singer - A Album (2005) - [04/25] - 02 Sweetest Somebody (I Know).flac"),
@@ -662,7 +662,7 @@ mod tests {
             extension: Some("flac"),
         }
     )]
-    #[case(
+    #[case::invalid_symbols_only(
         "<>random!>",
         // No valid filename can be extracted from this subject.
         // SABnzbd falls back to returning the original subject string,
@@ -676,7 +676,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::invalid_unmatched_brackets_no_extension(
         "nZb]-[Supertje-_S03E11-12_",
         // No valid filename can be extracted from this subject.
         // SABnzbd falls back to returning the original subject string,
@@ -690,7 +690,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::bracketed_unquoted_with_apostrophe(
         r#"Bla [Now it's done.exe]"#,
         NameParts {
             filename: Some("Now it's done.exe"),
@@ -698,7 +698,7 @@ mod tests {
             extension: Some("exe"),
         }
     )]
-    #[case(
+    #[case::bracketed_unquoted_invalid_extension(
         r#"Bla [Now it's done.123nonsense]"#,
         NameParts {
             filename: None,
@@ -706,7 +706,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::bracketed_four_char_extension(
         r#"[PRiVATE]-[WtFnZb]-[00000.clpi]-[1/46] - "" yEnc  788 (1/1)"#,
         NameParts {
             filename: Some("00000.clpi"),
@@ -714,7 +714,7 @@ mod tests {
             extension: Some("clpi"),
         }
     )]
-    #[case(
+    #[case::bracketed_with_nested_brackets(
         r#"[PRiVATE]-[WtFnZb]-[Video_(2001)_AC5.1_-RELEASE_[TAoE].mkv]-[1/23] - "" yEnc 1234567890 (1/23456)"#,
         NameParts {
             filename: Some("Video_(2001)_AC5.1_-RELEASE_[TAoE].mkv"),
@@ -722,7 +722,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::bracketed_slash_prefix(
         r#"[PRiVATE]-[WtFnZb]-[219]-[1/series.name.s01e01.1080p.web.h264-group.mkv] -  yEnc (1/[PRiVATE] \\c2b510b594\\::686ea969999193.155368eba4965e56a8cd263382e012.f2712fdc::/97bd201cf931/) 1 (1/0)"#,
         NameParts {
             filename: Some("series.name.s01e01.1080p.web.h264-group.mkv"),
@@ -730,7 +730,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::bracketed_duplicate_with_suffix_tag(
         r#"[PRiVATE]-[WtFnZb]-[/More.Bla.S02E01.1080p.WEB.h264-EDITH[eztv.re].mkv-WtF[nZb]/More.Bla.S02E01.1080p.WEB.h264-EDITH.mkv]-[1/2] - "" yEnc  2990558544 (1/4173)"#,
         NameParts {
             filename: Some("More.Bla.S02E01.1080p.WEB.h264-EDITH[eztv.re].mkv"),
@@ -739,7 +739,7 @@ mod tests {
         }
     )]
     // ---- SABnzbd-derived test cases END ----
-    #[case(
+    #[case::unquoted_yenc_unbalanced_bracket(
         "[011/116] - [AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446].mkv yEnc (1/2401) 1720916370",
         NameParts {
             filename: Some("[AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446].mkv"),
@@ -747,7 +747,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::unquoted_yenc_anime_release(
         "[010/108] - [SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv yEnc (1/2014) 1443366873",
         NameParts {
             filename: Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv"),
@@ -755,7 +755,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::quoted_with_embedded_quotes(
         r#"[1/8] - "TenPuru - No One Can Live on Loneliness v05 {+ "Book of Earthly Desires" pamphlet} (2021) (Digital) (KG Manga).cbz" yEnc (1/230) 164676947"#,
         NameParts {
             filename: Some(r#"TenPuru - No One Can Live on Loneliness v05 {+ "Book of Earthly Desires" pamphlet} (2021) (Digital) (KG Manga).cbz"#),
@@ -763,7 +763,7 @@ mod tests {
             extension: Some("cbz"),
         }
     )]
-    #[case(
+    #[case::quoted_dots_without_extension(
         r#"[1/10] - "ONE.PIECE.S01E1109.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG" yEnc (1/1277) 915318101"#,
         NameParts {
             filename: Some("ONE.PIECE.S01E1109.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG"),
@@ -771,7 +771,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::quoted_dots_with_extension(
         r#"[1/10] - "ONE.PIECE.S01E1109.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG.mkv" yEnc (1/1277) 915318101"#,
         NameParts {
             filename: Some("ONE.PIECE.S01E1109.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG.mkv"),
@@ -779,7 +779,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::quoted_bdmv_index(
         r#"[27/141] - "index.bdmv" yEnc (1/1) 280"#,
         NameParts {
             filename: Some("index.bdmv"),
@@ -787,7 +787,7 @@ mod tests {
             extension: Some("bdmv"),
         }
     )]
-    #[case(
+    #[case::unquoted_yenc_in_filename(
         "[01/10] - My yEnc Test.mkv yEnc (1/100) 123456",
         NameParts {
             filename: Some("My yEnc Test.mkv"),
@@ -795,7 +795,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::trailing_forward_slash(
         r#"[1/1] - "foo.mkv/" yEnc (1/1) 100"#,
         NameParts {
             filename: None,
@@ -803,7 +803,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::trailing_dot_segment(
         r#"[1/1] - "foo.mkv/." yEnc (1/1) 100"#,
         NameParts {
             filename: None,
@@ -811,7 +811,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::trailing_backslash(
         r#"[1/1] - "foo.mkv\" yEnc (1/1) 100"#,
         NameParts {
             filename: None,
@@ -819,7 +819,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::dotfile(
         r#"[1/1] - ".hidden" yEnc (1/1) 100"#,
         NameParts {
             filename: Some(".hidden"),
@@ -827,7 +827,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::dotfile_in_subdirectory(
         r#"[1/1] - "dir/.hidden" yEnc (1/1) 100"#,
         NameParts {
             filename: Some(".hidden"),
@@ -835,7 +835,7 @@ mod tests {
             extension: None,
         }
     )]
-    #[case(
+    #[case::quoted_subdirectory_path(
         r#"[1/1] - "Season 1/movie.mkv" yEnc (1/1) 100"#,
         NameParts {
             filename: Some("movie.mkv"),
@@ -843,7 +843,7 @@ mod tests {
             extension: Some("mkv"),
         }
     )]
-    #[case(
+    #[case::quoted_subdirectory_with_slashes_in_brackets(
         r#"[1/1] - "Season 1/[04/25] - Song (1/2).flac" yEnc (1/1) 100"#,
         NameParts {
             filename: Some("[04/25] - Song (1/2).flac"),
@@ -877,35 +877,88 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    struct BasicFilenameCase {
+        subject: &'static str,
+        expected: Option<&'static str>,
+    }
+
     #[rstest]
-    #[case::ext_too_short("movie.a", None)]
-    #[case::ext_min_len("movie.ts", Some("movie.ts"))]
-    #[case::ext_max_len("movie.flac", Some("movie.flac"))]
-    #[case::ext_too_long("movie.12345", None)]
-    #[case::trailing_underscore_breaks_boundary("movie.mkv_extra", None)]
-    #[case::trailing_unicode_word_breaks_boundary("movie.mkv\u{00e9}", None)]
-    #[case::trailing_bracket_allows_boundary("movie.mkv[tag]", Some("movie.mkv"))]
-    #[case::greedy_across_brackets("Show.S01[eztv.re].mkv-WtF", Some("Show.S01[eztv.re].mkv"))]
-    #[case::fallback_inside_brackets("Bla [Now it's done.exe]", Some("Now it's done.exe"))]
-    #[case::nested_brackets("foo [bar[baz.mkv]]", Some("baz.mkv"))]
-    #[case::leftmost_of_two_bracketed("[first.mkv] [second.txt]", Some("first.mkv"))]
-    #[case::disallowed_char_in_brackets("a[b:c] d.mkv", Some("d.mkv"))]
-    #[case::no_word_before_dot("[foo] .mkv", None)]
-    #[case::dot_only(".mkv", None)]
-    #[case::non_ascii_filename("\u{00c9}t\u{00e9}.mkv", Some("\u{00c9}t\u{00e9}.mkv"))]
-    #[case::doc_example_1(
-        "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc",
-        Some("Show.S01E01.1080p[eztv.re].mkv")
-    )]
-    #[case::doc_example_2(
-        "Re: Singer - Album [04/25] - Song.flac (1/1)",
-        Some("Singer - Album [04/25] - Song.flac")
-    )]
-    #[case::doc_example_3("[1/2] - Bla [Now it's done.exe] - sample.1080p", Some("Now it's done.exe"))]
-    fn test_find_basic_filename(#[case] subject: &str, #[case] expected: Option<&str>) {
-        let actual = find_basic_filename(subject);
-        let regex_match = SABNZBD_SUBJECT_BASIC_FILENAME.find(subject).map(|m| m.as_str());
-        assert_eq!(actual, expected);
+    #[case::ext_too_short(BasicFilenameCase {
+        subject: "movie.a",
+        expected: None,
+    })]
+    #[case::ext_min_len(BasicFilenameCase {
+        subject: "movie.ts",
+        expected: Some("movie.ts"),
+    })]
+    #[case::ext_max_len(BasicFilenameCase {
+        subject: "movie.flac",
+        expected: Some("movie.flac"),
+    })]
+    #[case::ext_too_long(BasicFilenameCase {
+        subject: "movie.12345",
+        expected: None,
+    })]
+    #[case::trailing_underscore_breaks_boundary(BasicFilenameCase {
+        subject: "movie.mkv_extra",
+        expected: None,
+    })]
+    #[case::trailing_unicode_word_breaks_boundary(BasicFilenameCase {
+        subject: "movie.mkv\u{00e9}",
+        expected: None,
+    })]
+    #[case::trailing_bracket_allows_boundary(BasicFilenameCase {
+        subject: "movie.mkv[tag]",
+        expected: Some("movie.mkv"),
+    })]
+    #[case::greedy_across_brackets(BasicFilenameCase {
+        subject: "Show.S01[eztv.re].mkv-WtF",
+        expected: Some("Show.S01[eztv.re].mkv"),
+    })]
+    #[case::fallback_inside_brackets(BasicFilenameCase {
+        subject: "Bla [Now it's done.exe]",
+        expected: Some("Now it's done.exe"),
+    })]
+    #[case::nested_brackets(BasicFilenameCase {
+        subject: "foo [bar[baz.mkv]]",
+        expected: Some("baz.mkv"),
+    })]
+    #[case::leftmost_of_two_bracketed(BasicFilenameCase {
+        subject: "[first.mkv] [second.txt]",
+        expected: Some("first.mkv"),
+    })]
+    #[case::disallowed_char_in_brackets(BasicFilenameCase {
+        subject: "a[b:c] d.mkv",
+        expected: Some("d.mkv"),
+    })]
+    #[case::no_word_before_dot(BasicFilenameCase {
+        subject: "[foo] .mkv",
+        expected: None,
+    })]
+    #[case::dot_only(BasicFilenameCase {
+        subject: ".mkv",
+        expected: None,
+    })]
+    #[case::non_ascii_filename(BasicFilenameCase {
+        subject: "\u{00c9}t\u{00e9}.mkv",
+        expected: Some("\u{00c9}t\u{00e9}.mkv"),
+    })]
+    #[case::doc_example_1(BasicFilenameCase {
+        subject: "[N3wZ]::Show.S01E01.1080p[eztv.re].mkv - yEnc",
+        expected: Some("Show.S01E01.1080p[eztv.re].mkv"),
+    })]
+    #[case::doc_example_2(BasicFilenameCase {
+        subject: "Re: Singer - Album [04/25] - Song.flac (1/1)",
+        expected: Some("Singer - Album [04/25] - Song.flac"),
+    })]
+    #[case::doc_example_3(BasicFilenameCase {
+        subject: "[1/2] - Bla [Now it's done.exe] - sample.1080p",
+        expected: Some("Now it's done.exe"),
+    })]
+    fn test_find_basic_filename(#[case] case: BasicFilenameCase) {
+        let actual = find_basic_filename(case.subject);
+        let regex_match = SABNZBD_SUBJECT_BASIC_FILENAME.find(case.subject).map(|m| m.as_str());
+        assert_eq!(actual, case.expected);
         assert_eq!(actual, regex_match);
     }
 
@@ -945,190 +998,180 @@ mod tests {
     // Source:
     // https://github.com/sabnzbd/sabnzbd/blob/11ba9ae12ade8c8f2abb42d44ea35efdd361fae5/tests/test_deobfuscate_filenames.py#L43
     #[rstest]
-    #[case("599c1c9e2bdfb5114044bf25152b7eaa.mkv")]
-    #[case("/my/blabla/directory/stuff/599c1c9e2bdfb5114044bf25152b7eaa.mkv")]
-    #[case("/my/blabla/directory/A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv")]
-    #[case("/my/blabla/directory/stuff/afgm.avi")]
-    #[case("/my/blabla/directory/stuff/afgm2020.avi")]
-    #[case("MUGNjK3zi65TtN.mkv")]
-    #[case("T306077.avi")]
-    #[case("bar10nmbkkjjdfr.mkv")]
-    #[case("4rFF-fdtd480p.bin")]
-    #[case("e0nFmxBNTprpbQiVQ44WeEwSrBkLlJ7IgaSj3uzFu455FVYG3q.bin")]
-    #[case("e0nFmxBNTprpbQiVQ44WeEwSrBkLlJ7IgaSj3uzFu455FVYG3q")] // no ext
-    #[case("greatdistro.iso")]
-    #[case("my.download.2020")]
-    #[case("abc.xyz.a4c567edbcbf27.BLA")] // by definition
-    #[case("abc.xyz.iso")] // lazy brother
-    #[case("0675e29e9abfd2.f7d069dab0b853283cc1b069a25f82.6547")]
-    #[case("[BlaBla] something [More] something b2.bef89a622e4a23f07b0d3757ad5e8a.a0 [Brrr]")]
-    #[case("[0123456789abcdef0123456789abcd][a].mkv")] // exact 35-byte minimum for 30 hex + 2 bracketed words
-    #[case("ÜÄÖÉÈ.mkv")] // non-ASCII all-caps
+    #[case::hex_32("599c1c9e2bdfb5114044bf25152b7eaa.mkv")]
+    #[case::hex_32_in_dir("/my/blabla/directory/stuff/599c1c9e2bdfb5114044bf25152b7eaa.mkv")]
+    #[case::hex_32_in_readable_dir(
+        "/my/blabla/directory/A Directory Should Not Count 2020/599c1c9e2bdfb5114044bf25152b7eaa.mkv"
+    )]
+    #[case::lowercase_short("/my/blabla/directory/stuff/afgm.avi")]
+    #[case::lowercase_with_year("/my/blabla/directory/stuff/afgm2020.avi")]
+    #[case::mixed_case_random("MUGNjK3zi65TtN.mkv")]
+    #[case::single_upper_digits("T306077.avi")]
+    #[case::lowercase_alnum_random("bar10nmbkkjjdfr.mkv")]
+    #[case::random_with_hyphen("4rFF-fdtd480p.bin")]
+    #[case::long_mixed_alnum("e0nFmxBNTprpbQiVQ44WeEwSrBkLlJ7IgaSj3uzFu455FVYG3q.bin")]
+    #[case::long_mixed_alnum_no_ext("e0nFmxBNTprpbQiVQ44WeEwSrBkLlJ7IgaSj3uzFu455FVYG3q")]
+    #[case::lowercase_single_word("greatdistro.iso")]
+    #[case::lowercase_dotted_with_year("my.download.2020")]
+    #[case::dotted_with_uppercase_ext("abc.xyz.a4c567edbcbf27.BLA")] // by definition
+    #[case::lowercase_dotted_short("abc.xyz.iso")] // lazy brother
+    #[case::hex_dotted_chunks("0675e29e9abfd2.f7d069dab0b853283cc1b069a25f82.6547")]
+    #[case::hex_30_with_bracketed_words(
+        "[BlaBla] something [More] something b2.bef89a622e4a23f07b0d3757ad5e8a.a0 [Brrr]"
+    )]
+    #[case::hex_30_bracketed_min_len("[0123456789abcdef0123456789abcd][a].mkv")] // exact 35-byte minimum for 30 hex + 2 bracketed words
+    #[case::non_ascii_all_caps("ÜÄÖÉÈ.mkv")] // non-ASCII all-caps
     fn test_sabnzbd_is_obfuscated_true(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(is_obfuscated(filestem));
     }
 
     #[rstest]
-    #[case("/my/blabla/directory/stuff/My Favorite Distro S03E04.iso")]
-    #[case("/my/blabla/directory/stuff/Great Distro (2020).iso")]
-    #[case("ubuntu.2004.iso")]
-    #[case("/my/blabla/directory/stuff/GreatDistro2020.iso")]
-    #[case("Catullus.avi")]
-    #[case("Der.Mechaniker.HDRip.XviD-SG.avi")]
-    #[case("Bonjour.1969.FRENCH.BRRiP.XviD.AC3-HuSh.avi")]
-    #[case("Bonjour.1969.avi")]
-    #[case("This That S01E11")]
-    #[case("This_That_S01E11")]
-    #[case("this_that_S01E11")]
-    #[case("My.Download.2020")]
-    #[case("this_that_there_here.avi")]
-    #[case("Lorem Ipsum.avi")]
-    #[case("Lorem Ipsum")] // no ext
-    #[case("Été_2024_Épisode.mkv")] // non-ASCII clear name
-    #[case("Überhaupt.mkv")] // non-ASCII starts with uppercase, mostly lowercase
+    #[case::spaced_episode("/my/blabla/directory/stuff/My Favorite Distro S03E04.iso")]
+    #[case::spaced_with_year("/my/blabla/directory/stuff/Great Distro (2020).iso")]
+    #[case::dotted_word_and_year("ubuntu.2004.iso")]
+    #[case::camel_case_with_year("/my/blabla/directory/stuff/GreatDistro2020.iso")]
+    #[case::capitalized_single_word("Catullus.avi")]
+    #[case::scene_release_dotted("Der.Mechaniker.HDRip.XviD-SG.avi")]
+    #[case::scene_release_with_year("Bonjour.1969.FRENCH.BRRiP.XviD.AC3-HuSh.avi")]
+    #[case::capitalized_word_with_year("Bonjour.1969.avi")]
+    #[case::spaced_episode_no_ext("This That S01E11")]
+    #[case::underscored_title_case("This_That_S01E11")]
+    #[case::underscored_lowercase_episode("this_that_S01E11")]
+    #[case::dotted_title_case_with_year("My.Download.2020")]
+    #[case::underscored_lowercase_words("this_that_there_here.avi")]
+    #[case::spaced_two_words("Lorem Ipsum.avi")]
+    #[case::spaced_two_words_no_ext("Lorem Ipsum")]
+    #[case::non_ascii_underscored("Été_2024_Épisode.mkv")] // non-ASCII clear name
+    #[case::non_ascii_capitalized("Überhaupt.mkv")] // non-ASCII starts with uppercase, mostly lowercase
     fn test_sabnzbd_is_obfuscated_false(#[case] filename: &str) {
         let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
         assert!(!is_obfuscated(filestem));
     }
 
-    #[rstest]
-    #[case("movie.mkv", "mkv", true)]
-    #[case("movie.mkv", ".MKv", true)]
-    #[case("movie.mkv", " .mkv ", true)]
-    #[case("movie.mkv", "  .MKV\t", true)]
-    #[case("movie.mkv", ". mkv", false)]
-    #[case("movie.mkv", "..mkv", false)]
-    #[case("movie.mkv", "", false)]
-    #[case(".hidden", "hidden", false)]
-    fn test_has_extension(#[case] name: &str, #[case] ext: &str, #[case] expected: bool) {
-        assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, file_ext)| ext_matches(file_ext, ext)),
-            expected
-        );
+    struct ExtensionMatchCase {
+        name: &'static str,
+        ext: &'static str,
+        matches: bool,
     }
 
     #[rstest]
-    #[case("a.rar", true)]
-    #[case("a.R00", true)]
-    #[case("a.s12", true)]
-    #[case("a.zip", false)]
-    #[case("a.r0", false)]
-    #[case(".rar", false)]
-    #[case(".r00", false)]
-    #[case("dir/.rar", false)]
-    #[case("", false)]
-    fn test_is_rar(#[case] name: &str, #[case] expected: bool) {
+    #[case::exact(ExtensionMatchCase { name: "movie.mkv", ext: "mkv", matches: true })]
+    #[case::leading_dot_mixed_case(ExtensionMatchCase { name: "movie.mkv", ext: ".MKv", matches: true })]
+    #[case::padded_with_spaces(ExtensionMatchCase { name: "movie.mkv", ext: " .mkv ", matches: true })]
+    #[case::padded_with_tab(ExtensionMatchCase { name: "movie.mkv", ext: "  .MKV\t", matches: true })]
+    #[case::space_after_dot(ExtensionMatchCase { name: "movie.mkv", ext: ". mkv", matches: false })]
+    #[case::double_dot(ExtensionMatchCase { name: "movie.mkv", ext: "..mkv", matches: false })]
+    #[case::empty_ext(ExtensionMatchCase { name: "movie.mkv", ext: "", matches: false })]
+    #[case::dotfile(ExtensionMatchCase { name: ".hidden", ext: "hidden", matches: false })]
+    fn test_has_extension(#[case] case: ExtensionMatchCase) {
         assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, ext)| is_rar_ext(ext)),
-            expected
+            split_stem_extension(case.name).is_some_and(|(_, file_ext)| ext_matches(file_ext, case.ext)),
+            case.matches
         );
     }
 
-    #[rstest]
-    #[case("a.par2", true)]
-    #[case("A.PAR2", true)]
-    #[case("a.par", false)]
-    #[case("par2", false)]
-    #[case(".par2", false)]
-    #[case("dir/.par2", false)]
-    fn test_is_par2(#[case] name: &str, #[case] expected: bool) {
-        assert_eq!(
-            split_stem_extension(name).is_some_and(|(_, ext)| is_par2_ext(ext)),
-            expected
-        );
+    struct RarExtCase {
+        name: &'static str,
+        is_rar: bool,
     }
 
     #[rstest]
-    #[case::brackets(r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#, Some((10, 141)))]
-    #[case::parens(r#"(2/10) - "movie.part02.rar" yEnc (1/1) 1000"#, Some((2, 10)))]
-    #[case::leading_ws(r#"  [02/10] - "movie.mkv" yEnc (1/1) 1000"#, Some((2, 10)))]
-    #[case::inner_ws(r#"( 2 / 10 ) - "movie.mkv""#, Some((2, 10)))]
-    #[case::mismatched(r#"[2/10) - "movie.mkv""#, None)]
-    #[case::non_numeric(r#"[a/b] - "movie.mkv""#, None)]
-    #[case::no_prefix(r#""00010.clpi" yEnc (1/1) 1000"#, None)]
-    #[case::trailing_counter("Here's your file!  abc-mr2a.r01 (1/2)", None)]
-    fn test_file_number(#[case] subject: &str, #[case] expected: Option<(u32, u32)>) {
-        assert_eq!(file_number(subject), expected);
+    #[case::rar(RarExtCase { name: "a.rar", is_rar: true })]
+    #[case::uppercase_r00(RarExtCase { name: "a.R00", is_rar: true })]
+    #[case::s12(RarExtCase { name: "a.s12", is_rar: true })]
+    #[case::zip(RarExtCase { name: "a.zip", is_rar: false })]
+    #[case::single_digit_r0(RarExtCase { name: "a.r0", is_rar: false })]
+    #[case::dotfile_rar(RarExtCase { name: ".rar", is_rar: false })]
+    #[case::dotfile_r00(RarExtCase { name: ".r00", is_rar: false })]
+    #[case::nested_dotfile_rar(RarExtCase { name: "dir/.rar", is_rar: false })]
+    #[case::empty(RarExtCase { name: "", is_rar: false })]
+    fn test_is_rar(#[case] case: RarExtCase) {
+        assert_eq!(
+            split_stem_extension(case.name).is_some_and(|(_, ext)| is_rar_ext(ext)),
+            case.is_rar
+        );
+    }
+
+    struct Par2ExtCase {
+        name: &'static str,
+        is_par2: bool,
+    }
+
+    #[rstest]
+    #[case::lowercase(Par2ExtCase { name: "a.par2", is_par2: true })]
+    #[case::uppercase(Par2ExtCase { name: "A.PAR2", is_par2: true })]
+    #[case::par1(Par2ExtCase { name: "a.par", is_par2: false })]
+    #[case::no_dot(Par2ExtCase { name: "par2", is_par2: false })]
+    #[case::dotfile(Par2ExtCase { name: ".par2", is_par2: false })]
+    #[case::nested_dotfile(Par2ExtCase { name: "dir/.par2", is_par2: false })]
+    fn test_is_par2(#[case] case: Par2ExtCase) {
+        assert_eq!(
+            split_stem_extension(case.name).is_some_and(|(_, ext)| is_par2_ext(ext)),
+            case.is_par2
+        );
+    }
+
+    struct FileNumberCase {
+        subject: &'static str,
+        expected: Option<(u32, u32)>,
+    }
+
+    #[rstest]
+    #[case::brackets(FileNumberCase {
+        subject: r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#,
+        expected: Some((10, 141)),
+    })]
+    #[case::parens(FileNumberCase {
+        subject: r#"(2/10) - "movie.part02.rar" yEnc (1/1) 1000"#,
+        expected: Some((2, 10)),
+    })]
+    #[case::leading_ws(FileNumberCase {
+        subject: r#"  [02/10] - "movie.mkv" yEnc (1/1) 1000"#,
+        expected: Some((2, 10)),
+    })]
+    #[case::inner_ws(FileNumberCase {
+        subject: r#"( 2 / 10 ) - "movie.mkv""#,
+        expected: Some((2, 10)),
+    })]
+    #[case::mismatched(FileNumberCase {
+        subject: r#"[2/10) - "movie.mkv""#,
+        expected: None,
+    })]
+    #[case::non_numeric(FileNumberCase {
+        subject: r#"[a/b] - "movie.mkv""#,
+        expected: None,
+    })]
+    #[case::no_prefix(FileNumberCase {
+        subject: r#""00010.clpi" yEnc (1/1) 1000"#,
+        expected: None,
+    })]
+    #[case::trailing_counter(FileNumberCase {
+        subject: "Here's your file!  abc-mr2a.r01 (1/2)",
+        expected: None,
+    })]
+    fn test_file_number(#[case] case: FileNumberCase) {
+        assert_eq!(file_number(case.subject), case.expected);
     }
 
     #[test]
     fn test_sort_key_from_subject() {
-        let control = vec![
+        let control = [
+            r#""readme.nfo" yEnc (1/1) 120"#,
             r#"[1/141] - "00001.clpi" yEnc (1/1) 24248"#,
             r#"[2/141] - "00002.clpi" yEnc (1/1) 860"#,
-            r#"[3/141] - "00003.clpi" yEnc (1/1) 480"#,
-            r#"[4/141] - "00004.clpi" yEnc (1/1) 1136"#,
-            r#"[5/141] - "00005.clpi" yEnc (1/1) 480"#,
-            r#"[6/141] - "00006.clpi" yEnc (1/1) 480"#,
-            r#"[7/141] - "00007.clpi" yEnc (1/1) 712"#,
-            r#"[8/141] - "00008.clpi" yEnc (1/1) 392"#,
+            r#"(3/141) - "00003.clpi" yEnc (1/1) 480"#,
             r#"[9/141] - "00009.clpi" yEnc (1/1) 1016"#,
             r#"[10/141] - "00010.clpi" yEnc (1/1) 1000"#,
-            r#"[11/141] - "00011.clpi" yEnc (1/1) 296"#,
-            r#"[12/141] - "00012.clpi" yEnc (1/1) 296"#,
-            r#"[13/141] - "00013.clpi" yEnc (1/1) 332"#,
-            r#"[14/141] - "00014.clpi" yEnc (1/1) 332"#,
             r#"[15/141] - "MovieObject.bdmv" yEnc (1/1) 39430"#,
-            r#"[16/141] - "00001.mpls" yEnc (1/1) 708"#,
-            r#"[17/141] - "00002.mpls" yEnc (1/1) 188"#,
-            r#"[18/141] - "00003.mpls" yEnc (1/1) 188"#,
-            r#"[19/141] - "00004.mpls" yEnc (1/1) 188"#,
-            r#"[20/141] - "00005.mpls" yEnc (1/1) 188"#,
-            r#"[21/141] - "00006.mpls" yEnc (1/1) 188"#,
-            r#"[22/141] - "00007.mpls" yEnc (1/1) 188"#,
-            r#"[23/141] - "00008.mpls" yEnc (1/1) 174"#,
-            r#"[24/141] - "00009.mpls" yEnc (1/1) 13046"#,
-            r#"[25/141] - "00010.mpls" yEnc (1/1) 158"#,
-            r#"[26/141] - "00011.mpls" yEnc (1/1) 158"#,
             r#"[27/141] - "index.bdmv" yEnc (1/1) 280"#,
             r#"[28/141] - "00001.clpi" yEnc (1/1) 24248"#,
-            r#"[29/141] - "00002.clpi" yEnc (1/1) 860"#,
-            r#"[30/141] - "00003.clpi" yEnc (1/1) 480"#,
-            r#"[31/141] - "00004.clpi" yEnc (1/1) 1136"#,
-            r#"[32/141] - "00005.clpi" yEnc (1/1) 480"#,
-            r#"[33/141] - "00006.clpi" yEnc (1/1) 480"#,
-            r#"[34/141] - "00007.clpi" yEnc (1/1) 712"#,
-            r#"[35/141] - "00008.clpi" yEnc (1/1) 392"#,
-            r#"[36/141] - "00009.clpi" yEnc (1/1) 1016"#,
-            r#"[37/141] - "00010.clpi" yEnc (1/1) 1000"#,
-            r#"[38/141] - "00011.clpi" yEnc (1/1) 296"#,
-            r#"[39/141] - "00012.clpi" yEnc (1/1) 296"#,
-            r#"[40/141] - "00013.clpi" yEnc (1/1) 332"#,
-            r#"[41/141] - "00014.clpi" yEnc (1/1) 332"#,
-            r#"[42/141] - "bdmt_jpn.xml" yEnc (1/1) 446"#,
-            r#"[43/141] - "fafner_BTL_L_xmb.jpg" yEnc (1/1) 267785"#,
-            r#"[44/141] - "fafner_BTL_S_xmb.jpg" yEnc (1/1) 137371"#,
-            r#"[45/141] - "MovieObject.bdmv" yEnc (1/1) 39430"#,
-            r#"[46/141] - "00001.mpls" yEnc (1/1) 708"#,
-            r#"[47/141] - "00002.mpls" yEnc (1/1) 188"#,
-            r#"[48/141] - "00003.mpls" yEnc (1/1) 188"#,
-            r#"[49/141] - "00004.mpls" yEnc (1/1) 188"#,
-            r#"[50/141] - "00005.mpls" yEnc (1/1) 188"#,
-            r#"[51/141] - "00006.mpls" yEnc (1/1) 188"#,
-            r#"[52/141] - "00007.mpls" yEnc (1/1) 188"#,
-            r#"[53/141] - "00008.mpls" yEnc (1/1) 174"#,
-            r#"[54/141] - "00009.mpls" yEnc (1/1) 13046"#,
-            r#"[55/141] - "00010.mpls" yEnc (1/1) 158"#,
-            r#"[56/141] - "00011.mpls" yEnc (1/1) 158"#,
-            r#"[57/141] - "00001.m2ts" yEnc (1/23594) 16911587328"#,
-            r#"[58/141] - "00002.m2ts" yEnc (1/378) 270790656"#,
-            r#"[59/141] - "00003.m2ts" yEnc (1/99) 70281216"#,
-            r#"[60/141] - "00004.m2ts" yEnc (1/649) 464873472"#,
-            r#"[61/141] - "00005.m2ts" yEnc (1/101) 71995392"#,
-            r#"[62/141] - "00006.m2ts" yEnc (1/101) 71995392"#,
-            r#"[63/141] - "00007.m2ts" yEnc (1/240) 171515904"#,
-            r#"[64/141] - "00008.m2ts" yEnc (1/11) 7606272"#,
-            r#"[65/141] - "00009.m2ts" yEnc (1/308) 220569600"#,
-            r#"[66/141] - "00010.m2ts" yEnc (1/281) 201308160"#,
-            r#"[67/141] - "00011.m2ts" yEnc (1/13) 8742912"#,
-            r#"[68/141] - "00012.m2ts" yEnc (1/3) 2033664"#,
-            r#"[69/141] - "00013.m2ts" yEnc (1/2) 1062912"#,
-            r#"[70/141] - "00014.m2ts" yEnc (1/1) 110592"#,
             r#"[71/141] - "index.bdmv" yEnc (1/1) 280"#,
+            r#"[100/141] - "00010.m2ts" yEnc (1/281) 201308160"#,
+            r#"[141/141] - "00014.m2ts" yEnc (1/1) 110592"#,
         ];
 
-        let mut shuffled = control.clone();
+        let mut shuffled = control;
         let mut state: u64 = 0x5eed_cafe_beef_1234;
         for i in (1..shuffled.len()).rev() {
             state ^= state << 13;
@@ -1138,8 +1181,8 @@ mod tests {
             shuffled.swap(i, j);
         }
 
-        let mut sorted_by = shuffled.clone();
-        let mut sorted_by_key = shuffled.clone();
+        let mut sorted_by = shuffled;
+        let mut sorted_by_key = shuffled;
         sorted_by.sort_by(|a, b| file_number(a).cmp(&file_number(b)).then_with(|| a.cmp(b)));
         sorted_by_key.sort_by_key(|s| file_number(s));
 
@@ -1147,5 +1190,9 @@ mod tests {
         assert_eq!(sorted_by, control);
         assert_eq!(sorted_by_key, control);
         assert_eq!(sorted_by, sorted_by_key);
+
+        let mut tied = [r#"[2/10] - "b.mkv""#, r#"[2/10] - "a.mkv""#];
+        tied.sort_by(|a, b| file_number(a).cmp(&file_number(b)).then_with(|| a.cmp(b)));
+        assert_eq!(tied, [r#"[2/10] - "a.mkv""#, r#"[2/10] - "b.mkv""#]);
     }
 }

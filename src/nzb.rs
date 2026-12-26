@@ -600,6 +600,8 @@ impl<'a> IntoIterator for &Par2<'a> {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     #[cfg(feature = "gzip")]
     use crate::testing::gzip;
@@ -627,9 +629,11 @@ mod tests {
         assert_eq!(nzb.par2().percentage(), 0.0);
     }
 
-    #[test]
-    fn test_from_bytes_plain_utf8() {
-        let bytes = Fixture::new("spec_example.nzb").bytes();
+    #[rstest]
+    #[case::plain("spec_example.nzb")]
+    #[cfg_attr(feature = "gzip", case::gzip("spec_example.nzb.gz"))]
+    fn test_from_bytes_valid(#[case] name: &str) {
+        let bytes = Fixture::new(name).bytes();
         let nzb = Nzb::from_bytes(&bytes).unwrap();
         assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
@@ -638,14 +642,6 @@ mod tests {
     fn test_from_bytes_invalid_utf8() {
         let err = Nzb::from_bytes([0xff, 0xfe]).unwrap_err();
         assert!(matches!(err, NzbFromBytesError::Utf8(_)));
-    }
-
-    #[cfg(feature = "gzip")]
-    #[test]
-    fn test_from_bytes_gzip() {
-        let bytes = Fixture::new("spec_example.nzb.gz").bytes();
-        let nzb = Nzb::from_bytes(&bytes).unwrap();
-        assert_eq!(nzb.files().primary().path().unwrap().name(), "abc-mr2a.r01");
     }
 
     #[cfg(feature = "gzip")]
@@ -707,18 +703,18 @@ mod tests {
         // Entries are partitioned: content files sorted first, then par2 files sorted.
         assert_eq!(
             nzb.names().collect::<Vec<_>>(),
-            vec!["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
+            ["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
         );
         assert_eq!(
             nzb.names().rev().collect::<Vec<_>>(),
-            vec!["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
+            ["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
         );
         assert_eq!(nzb.entries().len(), 4);
         assert_eq!(nzb.size(), 1350);
         assert_eq!(nzb.posters().len(), 3);
-        assert_eq!(nzb.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo", "p-par"]);
+        assert_eq!(nzb.posters().collect::<Vec<_>>(), ["p-main", "p-nfo", "p-par"]);
         assert_eq!(nzb.groups().len(), 3);
-        assert_eq!(nzb.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo", "g.par"]);
+        assert_eq!(nzb.groups().collect::<Vec<_>>(), ["g.main", "g.nfo", "g.par"]);
 
         let files = nzb.files();
         assert_eq!(files.len(), 2);
@@ -738,10 +734,9 @@ mod tests {
         assert_eq!((&files).into_iter().count(), 2);
         assert!(files.has_extension("mkv"));
         assert!(!files.has_extension("par2"));
-        let file_names = nzb.files().names();
-        assert_eq!(file_names.collect::<Vec<_>>(), vec!["movie.nfo", "movie.mkv"]);
-        assert_eq!(files.posters().collect::<Vec<_>>(), vec!["p-main", "p-nfo"]);
-        assert_eq!(files.groups().collect::<Vec<_>>(), vec!["g.main", "g.nfo"]);
+        assert_eq!(files.names().collect::<Vec<_>>(), ["movie.nfo", "movie.mkv"]);
+        assert_eq!(files.posters().collect::<Vec<_>>(), ["p-main", "p-nfo"]);
+        assert_eq!(files.groups().collect::<Vec<_>>(), ["g.main", "g.nfo"]);
 
         let par2 = nzb.par2();
         assert!(!par2.is_empty());
@@ -760,18 +755,13 @@ mod tests {
         assert_eq!(par2_slice.len(), 2);
         assert_eq!(par2.into_iter().count(), 2);
         assert_eq!((&par2).into_iter().count(), 2);
-
-        let par2_names = nzb.par2().names();
-        assert_eq!(
-            par2_names.collect::<Vec<_>>(),
-            vec!["movie.par2", "movie.vol00+01.par2"]
-        );
+        assert_eq!(par2.names().collect::<Vec<_>>(), ["movie.par2", "movie.vol00+01.par2"]);
         assert_eq!(
             par2.names().rev().collect::<Vec<_>>(),
-            vec!["movie.vol00+01.par2", "movie.par2"]
+            ["movie.vol00+01.par2", "movie.par2"]
         );
-        assert_eq!(par2.posters().collect::<Vec<_>>(), vec!["p-par"]);
-        assert_eq!(par2.groups().collect::<Vec<_>>(), vec!["g.par"]);
+        assert_eq!(par2.posters().collect::<Vec<_>>(), ["p-par"]);
+        assert_eq!(par2.groups().collect::<Vec<_>>(), ["g.par"]);
 
         // Debug omits internal partition offset and Par2 formats as a tuple of its slice.
         assert!(!format!("{nzb:?}").contains("split"));
@@ -795,124 +785,142 @@ mod tests {
         assert_eq!(par2.groups().len(), 0);
     }
 
-    #[test]
-    fn test_files_is_rar_byte_weighted_and_zero_fallback() {
-        // Scene RAR release with small .nfo and .par2 files.
-        let scene = nzb([
+    struct RarCase {
+        files: Vec<TestFile>,
+        is_rar: bool,
+    }
+
+    #[rstest]
+    #[case::scene_release(RarCase {
+        files: vec![
             TestFile::new(r#"[1/4] - "release.rar""#).size(500_000),
             TestFile::new(r#"[2/4] - "release.r00""#).size(500_000),
             TestFile::new(r#"[3/4] - "release.nfo""#).size(2_000),
             TestFile::new(r#"[4/4] - "release.par2""#).size(200_000),
-        ]);
-        assert!(scene.files().is_rar());
-
-        // Exact 50/50 byte split is treated as RAR (>= 50%).
-        let half = nzb([
+        ],
+        is_rar: true,
+    })]
+    #[case::exact_half_split(RarCase {
+        files: vec![
             TestFile::new(r#""archive.rar""#).size(100),
             TestFile::new(r#""video.mkv""#).size(100),
-        ]);
-        assert!(half.files().is_rar());
-
-        // Odd total boundaries: 51 vs 50 is RAR, 50 vs 51 is not.
-        let odd_majority = nzb([
+        ],
+        is_rar: true,
+    })]
+    #[case::odd_majority(RarCase {
+        files: vec![
             TestFile::new(r#""archive.rar""#).size(51),
             TestFile::new(r#""video.mkv""#).size(50),
-        ]);
-        assert!(odd_majority.files().is_rar());
-
-        let minority = nzb([
+        ],
+        is_rar: true,
+    })]
+    #[case::odd_minority(RarCase {
+        files: vec![
             TestFile::new(r#""archive.rar""#).size(50),
             TestFile::new(r#""video.mkv""#).size(51),
-        ]);
-        assert!(!minority.files().is_rar());
-
-        // Zero-byte files do not affect byte-weighted outcome when total > 0.
-        let mixed_zero = nzb([
+        ],
+        is_rar: false,
+    })]
+    #[case::mixed_zero_bytes(RarCase {
+        files: vec![
             TestFile::new(r#""video.mkv""#).size(100),
             TestFile::new(r#""a.rar""#).size(0),
             TestFile::new(r#""b.r00""#).size(0),
-        ]);
-        assert!(!mixed_zero.files().is_rar());
-
-        // Tie reached on the final file after a large non-RAR file.
-        let late_tie = nzb([
+        ],
+        is_rar: false,
+    })]
+    #[case::late_tie(RarCase {
+        files: vec![
             TestFile::new(r#"[1/3] - "video.mkv""#).size(100),
             TestFile::new(r#"[2/3] - "a.rar""#).size(50),
             TestFile::new(r#"[3/3] - "b.r00""#).size(50),
-        ]);
-        assert!(late_tie.files().is_rar());
-
-        // Zero-size fallback uses >= 50% of count.
-        let zero_half = nzb([
+        ],
+        is_rar: true,
+    })]
+    #[case::zero_size_half(RarCase {
+        files: vec![
             TestFile::new(r#""archive.rar""#).size(0),
             TestFile::new(r#""video.mkv""#).size(0),
-        ]);
-        assert!(zero_half.files().is_rar());
-
-        let zero_minority = nzb([
+        ],
+        is_rar: true,
+    })]
+    #[case::zero_size_minority(RarCase {
+        files: vec![
             TestFile::new(r#""archive.rar""#).size(0),
             TestFile::new(r#""video1.mkv""#).size(0),
             TestFile::new(r#""video2.mkv""#).size(0),
-        ]);
-        assert!(!zero_minority.files().is_rar());
+        ],
+        is_rar: false,
+    })]
+    fn test_files_is_rar(#[case] case: RarCase) {
+        assert_eq!(nzb(case.files).files().is_rar(), case.is_rar);
     }
 
-    #[test]
-    fn test_files_is_obfuscated_byte_weighted_and_zero_fallback() {
-        // Mostly readable payload with one tiny obfuscated file is not obfuscated.
-        let mostly_clean = nzb([
+    struct ObfuscatedCase {
+        files: Vec<TestFile>,
+        is_obfuscated: bool,
+    }
+
+    #[rstest]
+    #[case::mostly_clean(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(10_000),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
-        ]);
-        assert!(!mostly_clean.files().is_obfuscated());
-
-        // Mostly obfuscated payload with a tiny readable .nfo is obfuscated.
-        let mostly_obf = nzb([
+        ],
+        is_obfuscated: false,
+    })]
+    #[case::mostly_obfuscated(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(10_000),
             TestFile::new(r#""Big Buck Bunny - S01E01.nfo""#).size(100),
-        ]);
-        assert!(mostly_obf.files().is_obfuscated());
-
-        // Exact 50/50 byte split is obfuscated (>= 50%).
-        let half = nzb([
+        ],
+        is_obfuscated: true,
+    })]
+    #[case::exact_half_split(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(100),
-        ]);
-        assert!(half.files().is_obfuscated());
-
-        // Odd total boundaries: 51 vs 50 is obfuscated, 50 vs 51 is not.
-        let odd_majority = nzb([
+        ],
+        is_obfuscated: true,
+    })]
+    #[case::odd_majority(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(50),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(51),
-        ]);
-        assert!(odd_majority.files().is_obfuscated());
-
-        let odd_minority = nzb([
+        ],
+        is_obfuscated: true,
+    })]
+    #[case::odd_minority(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(51),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(50),
-        ]);
-        assert!(!odd_minority.files().is_obfuscated());
-
-        // Zero-byte files do not affect byte-weighted outcome when total > 0.
-        let mixed_zero = nzb([
+        ],
+        is_obfuscated: false,
+    })]
+    #[case::mixed_zero_bytes(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(100),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
             TestFile::new(r#""b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6.bin""#).size(0),
-        ]);
-        assert!(!mixed_zero.files().is_obfuscated());
-
-        // Zero-size fallback uses >= 50% of count.
-        let zero_half = nzb([
+        ],
+        is_obfuscated: false,
+    })]
+    #[case::zero_size_half(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
-        ]);
-        assert!(zero_half.files().is_obfuscated());
-
-        let zero_minority = nzb([
+        ],
+        is_obfuscated: true,
+    })]
+    #[case::zero_size_minority(ObfuscatedCase {
+        files: vec![
             TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
             TestFile::new(r#""Big Buck Bunny - S01E02.mkv""#).size(0),
             TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
-        ]);
-        assert!(!zero_minority.files().is_obfuscated());
+        ],
+        is_obfuscated: false,
+    })]
+    fn test_files_is_obfuscated(#[case] case: ObfuscatedCase) {
+        assert_eq!(nzb(case.files).files().is_obfuscated(), case.is_obfuscated);
     }
 }

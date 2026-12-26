@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(names.next_back(), Some("b.mkv"));
         assert_eq!(names.next(), None);
         assert_eq!(names.next(), None);
-        assert_eq!(cloned.collect::<Vec<_>>(), vec!["a.mkv", "b.mkv", "c.mkv"]);
+        assert_eq!(cloned.collect::<Vec<_>>(), ["a.mkv", "b.mkv", "c.mkv"]);
     }
 
     #[test]
@@ -294,10 +294,7 @@ mod tests {
         assert_eq!(posters.len(), 0);
         assert_eq!(posters.next(), None);
         assert_eq!(posters.next(), None);
-        assert_eq!(
-            posters_clone.collect::<Vec<_>>(),
-            vec!["a-poster", "m-poster", "z-poster"]
-        );
+        assert_eq!(posters_clone.collect::<Vec<_>>(), ["a-poster", "m-poster", "z-poster"]);
 
         let mut groups = nzb.groups();
         let groups_clone = groups.clone();
@@ -307,7 +304,7 @@ mod tests {
         assert_eq!(groups.next(), Some("g.b"));
         assert_eq!(groups.len(), 0);
         assert_eq!(groups.next(), None);
-        assert_eq!(groups_clone.collect::<Vec<_>>(), vec!["g.a", "g.b", "g.c"]);
+        assert_eq!(groups_clone.collect::<Vec<_>>(), ["g.a", "g.b", "g.c"]);
     }
 
     #[test]
@@ -323,6 +320,6 @@ mod tests {
         assert_eq!(extras.next(), Some(("b", &["2".to_string()][..])));
         assert_eq!(extras.next(), None);
         assert_eq!(extras.next(), None);
-        assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        assert_eq!(cloned.map(|(k, _)| k).collect::<Vec<_>>(), ["a", "b", "c"]);
     }
 }
