@@ -99,14 +99,14 @@ impl<'a> Gaps<'a> {
         iter::GapsIter::new(self.0)
     }
 
-    /// Returns [`true`] if no segment numbers in `1..=last().number()` are missing.
+    /// Returns [`true`] if no segment numbers in `1..=last().number()` (see [`Segments::last`]) are missing.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.total() == 0
     }
 
-    /// Total number of missing segment numbers in `1..=last().number()`.
+    /// Total number of missing segment numbers in `1..=last().number()` (see [`Segments::last`]).
     #[inline]
     #[must_use]
     pub fn total(&self) -> u32 {
