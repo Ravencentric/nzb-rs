@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn test_segments_trimmed_zero_number_skipped_and_stable_sorted() {
+    fn test_segments_trimmed_zero_number_skipped_and_deduplicated() {
         let files = parse(
             r#"
             <nzb>
@@ -224,9 +224,9 @@ mod tests {
             [
                 Segment::new(1, 100, "first@example").unwrap(),
                 Segment::new(2, 200, "second-a@example").unwrap(),
-                Segment::new(2, 250, "second-b@example").unwrap(),
             ]
         );
+        assert_eq!(files[0].size(), 300);
     }
 
     #[test]
