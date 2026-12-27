@@ -94,6 +94,12 @@ impl fmt::Display for FileAttributeKind {
 /// Represents errors that can occur during the parsing of an NZB document.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NzbParseError {
+    /// Indicates that the NZB input exceeded the maximum allowed size.
+    SizeLimit {
+        /// The maximum allowed size in bytes.
+        limit: usize,
+    },
+
     /// Indicates that the NZB document is not valid XML and could not be parsed.
     XmlSyntax(String),
 
@@ -136,6 +142,9 @@ pub enum NzbParseError {
 impl fmt::Display for NzbParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::SizeLimit { limit } => {
+                write!(f, "The NZB input exceeds the maximum allowed size of {limit} bytes.")
+            }
             Self::XmlSyntax(err) => {
                 write!(f, "The NZB document is not valid XML and could not be parsed: {err}")
             }
@@ -250,7 +259,10 @@ impl From<Utf8Error> for NzbFromBytesError {
 impl From<NzbParseError> for NzbFromBytesError {
     #[inline]
     fn from(err: NzbParseError) -> Self {
-        Self::Parse(err)
+        match err {
+            NzbParseError::SizeLimit { limit } => Self::SizeLimit { limit },
+            err => Self::Parse(err),
+        }
     }
 }
 
@@ -402,6 +414,10 @@ mod tests {
 
         let parse = NzbFromBytesError::from(NzbParseError::MissingFiles);
         assert!(parse.source().is_some());
+
+        let size_limit = NzbFromBytesError::from(NzbParseError::SizeLimit { limit: 10 });
+        assert!(matches!(size_limit, NzbFromBytesError::SizeLimit { limit: 10 }));
+        assert!(size_limit.source().is_none());
 
         assert!(NzbFromBytesError::GzipUnsupported.source().is_none());
         assert!(NzbFromBytesError::SizeLimit { limit: 10 }.source().is_none());

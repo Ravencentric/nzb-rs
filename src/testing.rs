@@ -94,6 +94,10 @@ impl Fixture {
     pub(crate) fn bytes(&self) -> Vec<u8> {
         fs::read(&self.0).unwrap()
     }
+
+    pub(crate) fn text(&self) -> String {
+        fs::read_to_string(&self.0).unwrap()
+    }
 }
 
 #[cfg(feature = "gzip")]

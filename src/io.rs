@@ -9,7 +9,7 @@ use flate2::read::MultiGzDecoder;
 use crate::errors::{NzbFromBytesError, NzbFromFileError};
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
-const MAX_INPUT_SIZE: usize = 512 * 1024 * 1024;
+pub(crate) const MAX_INPUT_SIZE: usize = 512 * 1024 * 1024;
 
 #[cfg(feature = "gzip")]
 fn ungzip_capacity_hint(bytes: &[u8], limit: usize) -> usize {
