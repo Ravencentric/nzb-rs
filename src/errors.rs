@@ -17,8 +17,8 @@ pub enum SegmentError {
 impl fmt::Display for SegmentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ZeroNumber => f.write_str("The segment number must be greater than zero."),
-            Self::EmptyMessageId => f.write_str("The segment Message-ID cannot be empty or whitespace-only."),
+            Self::ZeroNumber => f.write_str("segment number must be greater than zero"),
+            Self::EmptyMessageId => f.write_str("segment Message-ID cannot be empty or whitespace-only"),
         }
     }
 }
@@ -38,8 +38,8 @@ pub enum FileError {
 impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingGroups => f.write_str("A file must belong to at least one valid Usenet group."),
-            Self::MissingSegments => f.write_str("A file must contain at least one segment."),
+            Self::MissingGroups => f.write_str("file must belong to at least one valid Usenet group"),
+            Self::MissingSegments => f.write_str("file must contain at least one segment"),
         }
     }
 }
@@ -59,11 +59,8 @@ pub enum NzbError {
 impl fmt::Display for NzbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingFiles => f.write_str("An NZB must contain at least one file."),
-            Self::OnlyPar2Files => f.write_str(
-                "An NZB cannot contain only `.par2` files. \
-                It must include at least one non-`.par2` file.",
-            ),
+            Self::MissingFiles => f.write_str("NZB must contain at least one file"),
+            Self::OnlyPar2Files => f.write_str("NZB cannot contain only .par2 files"),
         }
     }
 }
@@ -143,42 +140,26 @@ impl fmt::Display for NzbParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SizeLimit { limit } => {
-                write!(f, "The NZB input exceeds the maximum allowed size of {limit} bytes.")
+                write!(f, "NZB input exceeds maximum allowed size of {limit} bytes")
             }
-            Self::XmlSyntax(err) => {
-                write!(f, "The NZB document is not valid XML and could not be parsed: {err}")
-            }
-            Self::InvalidXmlDeclaration => {
-                f.write_str("The NZB document has an invalid or unsupported XML declaration.")
-            }
-            Self::InvalidDoctype => f.write_str("The NZB document has an invalid or unsupported DOCTYPE declaration."),
-            Self::InvalidRootElement => f.write_str(
-                "The root element of the XML document is not 'nzb'. An NZB document must have an 'nzb' root element.",
-            ),
+            Self::XmlSyntax(err) => write!(f, "invalid XML syntax: {err}"),
+            Self::InvalidXmlDeclaration => f.write_str("invalid or unsupported XML declaration"),
+            Self::InvalidDoctype => f.write_str("invalid or unsupported DOCTYPE declaration"),
+            Self::InvalidRootElement => f.write_str("XML root element is not 'nzb'"),
             Self::InvalidFileAttribute { kind, index } => {
                 write!(
                     f,
-                    "Invalid or missing required attribute '{kind}' in 'file' element at index {index}."
+                    "invalid or missing '{kind}' attribute in 'file' element at index {index}"
                 )
             }
-            Self::MissingGroups { index } => write!(
-                f,
-                "Invalid or missing 'groups' element in 'file' element at index {index}. \
-                Each 'file' element must contain at least one valid 'group' element."
-            ),
-            Self::MissingSegments { index } => write!(
-                f,
-                "Invalid or missing 'segments' element in 'file' element at index {index}. \
-                Each 'file' element must contain at least one valid 'segment' element."
-            ),
-            Self::MissingFiles => f.write_str(
-                "Invalid or missing 'file' element in the NZB document. \
-                The NZB document must contain at least one valid 'file' element.",
-            ),
-            Self::OnlyPar2Files => f.write_str(
-                "The NZB document contains only `.par2` files. \
-                It must include at least one non-`.par2` file.",
-            ),
+            Self::MissingGroups { index } => {
+                write!(f, "missing valid 'groups' element in 'file' element at index {index}")
+            }
+            Self::MissingSegments { index } => {
+                write!(f, "missing valid 'segments' element in 'file' element at index {index}")
+            }
+            Self::MissingFiles => f.write_str("NZB document contains no valid 'file' elements"),
+            Self::OnlyPar2Files => f.write_str("NZB document contains only .par2 files"),
         }
     }
 }
@@ -220,20 +201,13 @@ pub enum NzbFromBytesError {
 impl fmt::Display for NzbFromBytesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Utf8(err) => {
-                write!(f, "The NZB input is not valid UTF-8 and could not be decoded: {err}")
-            }
-            Self::Gzip(err) => {
-                write!(f, "The Gzip-compressed NZB input could not be decompressed: {err}")
-            }
-            Self::GzipUnsupported => f.write_str(
-                "The NZB input is Gzip-compressed, but the `gzip` feature is not enabled. \
-                Enable the `gzip` feature to parse compressed NZBs.",
-            ),
+            Self::Utf8(_) => f.write_str("NZB input is not valid UTF-8"),
+            Self::Gzip(_) => f.write_str("failed to decompress gzipped NZB input"),
+            Self::GzipUnsupported => f.write_str("NZB input is gzip-compressed, but the 'gzip' feature is not enabled"),
             Self::SizeLimit { limit } => {
-                write!(f, "The NZB input exceeds the maximum allowed size of {limit} bytes.")
+                write!(f, "NZB input exceeds maximum allowed size of {limit} bytes")
             }
-            Self::Parse(err) => write!(f, "The NZB document could not be parsed: {err}"),
+            Self::Parse(_) => f.write_str("failed to parse NZB document"),
         }
     }
 }
@@ -319,33 +293,20 @@ pub enum NzbFromFileError {
 impl fmt::Display for NzbFromFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io { path, source } => {
-                write!(f, "The NZB file '{}' could not be read: {source}", path.display())
-            }
-            Self::Utf8 { path, source } => write!(
-                f,
-                "The NZB file '{}' is not valid UTF-8 and could not be decoded: {source}",
-                path.display()
-            ),
-            Self::Gzip { path, source } => write!(
-                f,
-                "The Gzip-compressed NZB file '{}' could not be decompressed: {source}",
-                path.display()
-            ),
+            Self::Io { path, .. } => write!(f, "failed to read NZB file '{}'", path.display()),
+            Self::Utf8 { path, .. } => write!(f, "NZB file '{}' is not valid UTF-8", path.display()),
+            Self::Gzip { path, .. } => write!(f, "failed to decompress gzipped NZB file '{}'", path.display()),
             Self::GzipUnsupported { path } => write!(
                 f,
-                "The NZB file '{}' is Gzip-compressed, but the `gzip` feature is not enabled. \
-                Enable the `gzip` feature to parse compressed NZBs.",
+                "NZB file '{}' is gzip-compressed, but the 'gzip' feature is not enabled",
                 path.display()
             ),
             Self::SizeLimit { path, limit } => write!(
                 f,
-                "The NZB file '{}' exceeds the maximum allowed size of {limit} bytes.",
+                "NZB file '{}' exceeds maximum allowed size of {limit} bytes",
                 path.display()
             ),
-            Self::Parse { path, source } => {
-                write!(f, "The NZB file '{}' could not be parsed: {source}", path.display())
-            }
+            Self::Parse { path, .. } => write!(f, "failed to parse NZB file '{}'", path.display()),
         }
     }
 }
@@ -457,5 +418,70 @@ mod tests {
                 .is_none()
         );
         assert!(NzbFromFileError::SizeLimit { path, limit: 10 }.source().is_none());
+    }
+
+    #[test]
+    fn test_error_display_conventions() {
+        let path = PathBuf::from("test.nzb");
+        let errors: Vec<Box<dyn Error>> = vec![
+            Box::new(SegmentError::ZeroNumber),
+            Box::new(SegmentError::EmptyMessageId),
+            Box::new(FileError::MissingGroups),
+            Box::new(FileError::MissingSegments),
+            Box::new(NzbError::MissingFiles),
+            Box::new(NzbError::OnlyPar2Files),
+            Box::new(NzbParseError::SizeLimit { limit: 10 }),
+            Box::new(NzbParseError::XmlSyntax("unexpected EOF".to_owned())),
+            Box::new(NzbParseError::InvalidXmlDeclaration),
+            Box::new(NzbParseError::InvalidDoctype),
+            Box::new(NzbParseError::InvalidRootElement),
+            Box::new(NzbParseError::InvalidFileAttribute {
+                kind: FileAttributeKind::Poster,
+                index: 0,
+            }),
+            Box::new(NzbParseError::MissingGroups { index: 0 }),
+            Box::new(NzbParseError::MissingSegments { index: 0 }),
+            Box::new(NzbParseError::MissingFiles),
+            Box::new(NzbParseError::OnlyPar2Files),
+            Box::new(NzbFromBytesError::from(invalid_utf8_error())),
+            Box::new(NzbFromBytesError::Gzip(io::Error::other("bad gzip"))),
+            Box::new(NzbFromBytesError::GzipUnsupported),
+            Box::new(NzbFromBytesError::SizeLimit { limit: 10 }),
+            Box::new(NzbFromBytesError::from(NzbParseError::MissingFiles)),
+            Box::new(NzbFromFileError::Io {
+                path: path.clone(),
+                source: io::Error::other("io error"),
+            }),
+            Box::new(NzbFromFileError::Utf8 {
+                path: path.clone(),
+                source: invalid_utf8_error(),
+            }),
+            Box::new(NzbFromFileError::Gzip {
+                path: path.clone(),
+                source: io::Error::other("bad gzip"),
+            }),
+            Box::new(NzbFromFileError::GzipUnsupported { path: path.clone() }),
+            Box::new(NzbFromFileError::SizeLimit {
+                path: path.clone(),
+                limit: 10,
+            }),
+            Box::new(NzbFromFileError::Parse {
+                path,
+                source: NzbParseError::InvalidDoctype,
+            }),
+        ];
+
+        for err in errors {
+            let msg = err.to_string();
+            assert!(!msg.is_empty());
+            assert!(!msg.ends_with('.'), "trailing period in error message: {msg}");
+            if let Some(source) = err.source() {
+                assert!(
+                    !msg.contains(&source.to_string()),
+                    "error message duplicates source: {msg:?} contains {:?}",
+                    source.to_string()
+                );
+            }
+        }
     }
 }
