@@ -30,7 +30,10 @@ fn test_spec_example(#[case] name: &str) {
     assert!(nzb.files().has_extension(".R01"));
     assert!(!nzb.files().has_extension("..r01"));
 
-    assert_eq!(nzb.files().primary().posted_at(), Timestamp::constant(1_071_674_882, 0));
+    assert_eq!(
+        nzb.files().primary().posted_at(),
+        Timestamp::from_secs(1_071_674_882).unwrap()
+    );
     assert_eq!(nzb.size(), 106_895);
     assert_eq!(nzb.files().size(), 106_895);
     assert_eq!(nzb.files()[0].segments().len(), 2);
@@ -72,7 +75,10 @@ fn test_big_buck_bunny(#[case] name: &str) {
     assert!(nzb.files().has_extension(".MKv"));
     assert!(!nzb.files().has_extension("..MKv"));
     assert!(!nzb.files().has_extension("par2"));
-    assert_eq!(nzb.files().primary().posted_at(), Timestamp::constant(1_706_440_708, 0));
+    assert_eq!(
+        nzb.files().primary().posted_at(),
+        Timestamp::from_secs(1_706_440_708).unwrap()
+    );
 
     assert_eq!(
         nzb.entries().iter().map(File::subject).collect::<Vec<_>>(),
@@ -123,7 +129,7 @@ fn test_big_buck_bunny(#[case] name: &str) {
         nzb.files().primary(),
         &File::new(
             "John <nzb@nowhere.example>",
-            Timestamp::constant(1_706_440_708, 0),
+            Timestamp::from_secs(1_706_440_708).unwrap(),
             r#"[1/5] - "Big Buck Bunny - S01E01.mkv" yEnc (1/24) 16981056"#,
             ["alt.binaries.boneless"],
             [

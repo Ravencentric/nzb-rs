@@ -14,17 +14,18 @@ mod segment;
 mod subject;
 #[cfg(test)]
 mod testing;
+mod timestamp;
 mod xml;
-
-pub use jiff::Timestamp;
 
 pub use crate::errors::{
     FileAttributeKind, FileError, NzbError, NzbFromBytesError, NzbFromFileError, NzbParseError, SegmentError,
+    TimestampError,
 };
 pub use crate::file::{File, FilePath};
 pub use crate::meta::{Meta, MetaBuilder};
 pub use crate::nzb::{Files, Nzb, Par2};
 pub use crate::segment::{Gaps, Segment, Segments};
+pub use crate::timestamp::Timestamp;
 
 #[cfg(test)]
 mod tests {
@@ -52,6 +53,7 @@ mod tests {
         assert_send_sync::<iter::ExtrasIter<'_>>();
         assert_send_sync::<iter::GapsIter<'_>>();
 
+        assert_send_sync::<TimestampError>();
         assert_send_sync::<SegmentError>();
         assert_send_sync::<FileError>();
         assert_send_sync::<NzbError>();
