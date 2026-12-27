@@ -66,6 +66,18 @@ impl Segment {
         })
     }
 
+    #[inline]
+    pub(crate) fn from_trimmed(number: u32, size: u32, message_id: &str) -> Self {
+        debug_assert!(number != 0);
+        debug_assert!(!message_id.is_empty());
+        debug_assert_eq!(message_id.trim().len(), message_id.len());
+        Self {
+            number,
+            size,
+            message_id: message_id.to_owned(),
+        }
+    }
+
     /// Sequence number of the segment within the file.
     #[inline]
     #[must_use]

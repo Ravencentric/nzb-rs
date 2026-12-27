@@ -292,6 +292,16 @@ impl<'de> serde::Deserialize<'de> for File {
     }
 }
 
+pub(crate) struct ParsedFile<'a> {
+    pub(crate) poster: &'a str,
+    pub(crate) posted_at: Timestamp,
+    pub(crate) subject: &'a str,
+    pub(crate) groups: &'a [&'a str],
+    pub(crate) segments: Vec<Segment>,
+    pub(crate) is_sorted: bool,
+    pub(crate) size: u64,
+}
+
 impl File {
     /// Creates a new [`File`] instance.
     ///
@@ -348,6 +358,42 @@ impl File {
             segments,
             cache,
         })
+    }
+
+    pub(crate) fn from_parsed(parsed: ParsedFile<'_>) -> Self {
+        let ParsedFile {
+            poster,
+            posted_at,
+            subject,
+            groups,
+            mut segments,
+            is_sorted,
+            size,
+        } = parsed;
+
+        debug_assert!(!groups.is_empty());
+        debug_assert!(groups.windows(2).all(|pair| pair[0] < pair[1]));
+        debug_assert!(!segments.is_empty());
+        debug_assert!(!is_sorted || segments.is_sorted_by_key(Segment::number));
+        debug_assert_eq!(
+            size,
+            segments
+                .iter()
+                .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size())))
+        );
+
+        if !is_sorted {
+            segments.sort_by_key(Segment::number);
+        }
+
+        Self {
+            poster: poster.to_owned(),
+            posted_at,
+            subject: subject.to_owned(),
+            groups: groups.iter().map(|&g| g.to_owned()).collect(),
+            segments,
+            cache: FileCache::new(subject, size),
+        }
     }
 
     /// Poster of the file.
