@@ -88,7 +88,7 @@ impl<'de> serde::Deserialize<'de> for Meta {
 /// Whitespace-only keys and values are ignored. Standard metadata keys
 /// (`title`, `category`, `password`, `tag`) must use their dedicated setter
 /// methods and are ignored by [`MetaBuilder::extra`] and [`MetaBuilder::extras`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MetaBuilder {
     title: Option<String>,
     passwords: Vec<String>,
