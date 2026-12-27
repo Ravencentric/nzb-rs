@@ -14,6 +14,24 @@ struct FileCache {
     size: u64,
     path: Option<subject::PathSpan>,
     filenum: Option<(u32, u32)>,
+    is_par2: bool,
+    is_rar: bool,
+}
+
+impl FileCache {
+    fn new(subject: &str, size: u64) -> Self {
+        let path = subject::file_path_span(subject);
+        let ext = path.and_then(|span| span.ext.map(|ext| &subject[span.start + ext.get()..span.end.get()]));
+        let is_par2 = ext.is_some_and(subject::is_par2_ext);
+        let is_rar = !is_par2 && ext.is_some_and(subject::is_rar_ext);
+        Self {
+            size,
+            path,
+            filenum: subject::file_number(subject),
+            is_par2,
+            is_rar,
+        }
+    }
 }
 
 /// Borrowed view over the file path extracted from a [`File`]'s subject.
@@ -317,13 +335,10 @@ impl File {
         segments.sort_by_key(Segment::number);
 
         let subject = subject.into();
-        let cache = FileCache {
-            size: segments
-                .iter()
-                .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size()))),
-            path: subject::file_path_span(&subject),
-            filenum: subject::file_number(&subject),
-        };
+        let size = segments
+            .iter()
+            .fold(0u64, |acc, s| acc.saturating_add(u64::from(s.size())));
+        let cache = FileCache::new(&subject, size);
 
         Ok(Self {
             poster: poster.into(),
@@ -401,18 +416,14 @@ impl File {
     #[inline]
     #[must_use]
     pub fn is_par2(&self) -> bool {
-        self.path()
-            .and_then(|path| path.extension())
-            .is_some_and(subject::is_par2_ext)
+        self.cache.is_par2
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
     #[inline]
     #[must_use]
     pub fn is_rar(&self) -> bool {
-        self.path()
-            .and_then(|path| path.extension())
-            .is_some_and(subject::is_rar_ext)
+        self.cache.is_rar
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
