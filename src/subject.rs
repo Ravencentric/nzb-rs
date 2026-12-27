@@ -381,6 +381,7 @@ fn split_stem_extension(name: &str) -> Option<(&str, &str)> {
 }
 
 /// Trims whitespace and strips a single leading dot from an extension query.
+#[inline]
 pub(crate) fn normalize_ext(ext: &str) -> &str {
     let ext = ext.trim();
     ext.strip_prefix('.').unwrap_or(ext)
@@ -388,6 +389,7 @@ pub(crate) fn normalize_ext(ext: &str) -> &str {
 
 /// Returns `true` if `file_ext` matches `ext` case-insensitively after trimming
 /// whitespace and stripping a single leading dot from `ext`.
+#[inline]
 pub(crate) fn ext_matches(file_ext: &str, ext: &str) -> bool {
     file_ext.eq_ignore_ascii_case(normalize_ext(ext))
 }
@@ -405,6 +407,7 @@ pub(crate) fn ext_matches(file_ext: &str, ext: &str) -> bool {
 ///  - t00, t01, t02, ...
 ///  - u00, u01, u02, ...
 ///  - v00, v01, v02, ...
+#[inline]
 pub(crate) fn is_rar_ext(ext: &str) -> bool {
     if ext.eq_ignore_ascii_case("rar") {
         return true;
@@ -422,6 +425,7 @@ pub(crate) fn is_rar_ext(ext: &str) -> bool {
 }
 
 /// Returns `true` if `ext` is `"par2"` (case-insensitive).
+#[inline]
 pub(crate) fn is_par2_ext(ext: &str) -> bool {
     ext.eq_ignore_ascii_case("par2")
 }

@@ -198,18 +198,21 @@ impl Nzb {
     }
 
     /// Optional creator-definable metadata for the contents of the NZB.
+    #[inline]
     #[must_use]
     pub fn meta(&self) -> &Meta {
         &self.meta
     }
 
     /// All `<file>` entries in the NZB, with non-`.par2` content files first followed by `.par2` files.
+    #[inline]
     #[must_use]
     pub fn entries(&self) -> &[File] {
         &self.files
     }
 
     /// Borrowed view over the non-`.par2` content files in the NZB.
+    #[inline]
     #[must_use]
     pub fn files(&self) -> Files<'_> {
         debug_assert!(self.split > 0);
@@ -217,18 +220,21 @@ impl Nzb {
     }
 
     /// Borrowed view over the `.par2` repair files in the NZB.
+    #[inline]
     #[must_use]
     pub fn par2(&self) -> Par2<'_> {
         Par2(self)
     }
 
     /// Total size of all the files in the NZB.
+    #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
         self.files.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
     /// Iterator over file names across all entries in the NZB.
+    #[inline]
     pub fn names(&self) -> iter::NamesIter<'_> {
         iter::NamesIter::new(&self.files)
     }
@@ -252,36 +258,42 @@ pub struct Files<'a>(&'a [File]);
 
 impl<'a> Files<'a> {
     /// Returns the underlying slice of content files.
+    #[inline]
     #[must_use]
     pub fn as_slice(&self) -> &'a [File] {
         self.0
     }
 
     /// Returns an iterator over the content files.
+    #[inline]
     pub fn iter(&self) -> slice::Iter<'a, File> {
         self.0.iter()
     }
 
     /// Number of content files. Always at least `1`.
     #[allow(clippy::len_without_is_empty)]
+    #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
     /// Returns a content file or subslice depending on the index, or [`None`] if out of bounds.
+    #[inline]
     #[must_use]
     pub fn get<I: SliceIndex<[File]>>(&self, index: I) -> Option<&'a I::Output> {
         self.0.get(index)
     }
 
     /// First content file in sort order.
+    #[inline]
     #[must_use]
     pub fn first(&self) -> &'a File {
         self.0.first().expect("files should be non-empty")
     }
 
     /// Last content file in sort order.
+    #[inline]
     #[must_use]
     pub fn last(&self) -> &'a File {
         self.0.last().expect("files should be non-empty")
@@ -291,6 +303,7 @@ impl<'a> Files<'a> {
     ///
     /// Determined by finding the largest non-`.par2` file, breaking size ties
     /// in favor of the first file.
+    #[inline]
     #[must_use]
     pub fn primary(&self) -> &'a File {
         self.0
@@ -302,12 +315,14 @@ impl<'a> Files<'a> {
     }
 
     /// Total size of all content files in bytes.
+    #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
         self.0.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
     /// Iterator over file names across the content files.
+    #[inline]
     pub fn names(&self) -> iter::NamesIter<'a> {
         iter::NamesIter::new(self.0)
     }
@@ -410,12 +425,14 @@ impl<'a> Files<'a> {
 }
 
 impl AsRef<[File]> for Files<'_> {
+    #[inline]
     fn as_ref(&self) -> &[File] {
         self.0
     }
 }
 
 impl<'a> From<Files<'a>> for &'a [File] {
+    #[inline]
     fn from(files: Files<'a>) -> Self {
         files.0
     }
@@ -424,6 +441,7 @@ impl<'a> From<Files<'a>> for &'a [File] {
 impl<I: SliceIndex<[File]>> Index<I> for Files<'_> {
     type Output = I::Output;
 
+    #[inline]
     fn index(&self, index: I) -> &Self::Output {
         &self.0[index]
     }
@@ -433,6 +451,7 @@ impl<'a> IntoIterator for Files<'a> {
     type Item = &'a File;
     type IntoIter = slice::Iter<'a, File>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
     }
@@ -442,6 +461,7 @@ impl<'a> IntoIterator for &Files<'a> {
     type Item = &'a File;
     type IntoIter = slice::Iter<'a, File>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
     }
@@ -453,47 +473,55 @@ pub struct Par2<'a>(&'a Nzb);
 
 impl<'a> Par2<'a> {
     /// Returns the underlying slice of `.par2` files.
+    #[inline]
     #[must_use]
     pub fn as_slice(&self) -> &'a [File] {
         &self.0.files[self.0.split..]
     }
 
     /// Returns an iterator over the `.par2` files.
+    #[inline]
     pub fn iter(&self) -> slice::Iter<'a, File> {
         self.as_slice().iter()
     }
 
     /// Number of `.par2` files.
+    #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.as_slice().len()
     }
 
     /// Returns [`true`] if the NZB contains no `.par2` files.
+    #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.as_slice().is_empty()
     }
 
     /// Returns a `.par2` file or subslice depending on the index, or [`None`] if out of bounds.
+    #[inline]
     #[must_use]
     pub fn get<I: SliceIndex<[File]>>(&self, index: I) -> Option<&'a I::Output> {
         self.as_slice().get(index)
     }
 
     /// First `.par2` file in sort order, or [`None`] if empty.
+    #[inline]
     #[must_use]
     pub fn first(&self) -> Option<&'a File> {
         self.as_slice().first()
     }
 
     /// Last `.par2` file in sort order, or [`None`] if empty.
+    #[inline]
     #[must_use]
     pub fn last(&self) -> Option<&'a File> {
         self.as_slice().last()
     }
 
     /// Total size of all `.par2` files in bytes.
+    #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
         self.as_slice().iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
@@ -502,6 +530,7 @@ impl<'a> Par2<'a> {
     /// Percentage of the total NZB size made up by `.par2` files.
     ///
     /// Returns `0.0` if the total NZB size is `0`.
+    #[inline]
     #[must_use]
     pub fn percentage(&self) -> f64 {
         let total = self.0.size();
@@ -512,6 +541,7 @@ impl<'a> Par2<'a> {
     }
 
     /// Iterator over file names across the `.par2` files.
+    #[inline]
     pub fn names(&self) -> iter::NamesIter<'a> {
         iter::NamesIter::new(self.as_slice())
     }
@@ -541,6 +571,7 @@ impl serde::Serialize for Par2<'_> {
 }
 
 impl PartialEq for Par2<'_> {
+    #[inline]
     fn eq(&self, other: &Self) -> bool {
         self.as_slice() == other.as_slice()
     }
@@ -549,30 +580,35 @@ impl PartialEq for Par2<'_> {
 impl Eq for Par2<'_> {}
 
 impl PartialOrd for Par2<'_> {
+    #[inline]
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for Par2<'_> {
+    #[inline]
     fn cmp(&self, other: &Self) -> Ordering {
         self.as_slice().cmp(other.as_slice())
     }
 }
 
 impl Hash for Par2<'_> {
+    #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.as_slice().hash(state);
     }
 }
 
 impl AsRef<[File]> for Par2<'_> {
+    #[inline]
     fn as_ref(&self) -> &[File] {
         self.as_slice()
     }
 }
 
 impl<'a> From<Par2<'a>> for &'a [File] {
+    #[inline]
     fn from(par2: Par2<'a>) -> Self {
         par2.as_slice()
     }
@@ -581,6 +617,7 @@ impl<'a> From<Par2<'a>> for &'a [File] {
 impl<I: SliceIndex<[File]>> Index<I> for Par2<'_> {
     type Output = I::Output;
 
+    #[inline]
     fn index(&self, index: I) -> &Self::Output {
         &self.as_slice()[index]
     }
@@ -590,6 +627,7 @@ impl<'a> IntoIterator for Par2<'a> {
     type Item = &'a File;
     type IntoIter = slice::Iter<'a, File>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.as_slice().iter()
     }
@@ -599,6 +637,7 @@ impl<'a> IntoIterator for &Par2<'a> {
     type Item = &'a File;
     type IntoIter = slice::Iter<'a, File>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.as_slice().iter()
     }

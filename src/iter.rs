@@ -15,6 +15,7 @@ use crate::segment::Segment;
 pub struct NamesIter<'a>(slice::Iter<'a, File>);
 
 impl<'a> NamesIter<'a> {
+    #[inline]
     pub(crate) fn new(files: &'a [File]) -> Self {
         Self(files.iter())
     }
@@ -23,16 +24,19 @@ impl<'a> NamesIter<'a> {
 impl<'a> Iterator for NamesIter<'a> {
     type Item = &'a str;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.0.find_map(|file| file.path().map(|path| path.name()))
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         (0, Some(self.0.len()))
     }
 }
 
 impl DoubleEndedIterator for NamesIter<'_> {
+    #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0
             .by_ref()
@@ -67,22 +71,26 @@ impl<'a> PostersIter<'a> {
 impl<'a> Iterator for PostersIter<'a> {
     type Item = &'a str;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.0.next()
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.size_hint()
     }
 }
 
 impl DoubleEndedIterator for PostersIter<'_> {
+    #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back()
     }
 }
 
 impl ExactSizeIterator for PostersIter<'_> {
+    #[inline]
     fn len(&self) -> usize {
         self.0.len()
     }
@@ -118,22 +126,26 @@ impl<'a> GroupsIter<'a> {
 impl<'a> Iterator for GroupsIter<'a> {
     type Item = &'a str;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.0.next()
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.size_hint()
     }
 }
 
 impl DoubleEndedIterator for GroupsIter<'_> {
+    #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back()
     }
 }
 
 impl ExactSizeIterator for GroupsIter<'_> {
+    #[inline]
     fn len(&self) -> usize {
         self.0.len()
     }
@@ -148,6 +160,7 @@ impl FusedIterator for GroupsIter<'_> {}
 pub struct ExtrasIter<'a>(btree_map::Iter<'a, String, Vec<String>>);
 
 impl<'a> ExtrasIter<'a> {
+    #[inline]
     pub(crate) fn new(extras: &'a BTreeMap<String, Vec<String>>) -> Self {
         Self(extras.iter())
     }
@@ -156,22 +169,26 @@ impl<'a> ExtrasIter<'a> {
 impl<'a> Iterator for ExtrasIter<'a> {
     type Item = (&'a str, &'a [String]);
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.0.next().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.size_hint()
     }
 }
 
 impl DoubleEndedIterator for ExtrasIter<'_> {
+    #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         self.0.next_back().map(|(k, v)| (k.as_str(), v.as_slice()))
     }
 }
 
 impl ExactSizeIterator for ExtrasIter<'_> {
+    #[inline]
     fn len(&self) -> usize {
         self.0.len()
     }
@@ -189,6 +206,7 @@ pub struct GapsIter<'a> {
 }
 
 impl<'a> GapsIter<'a> {
+    #[inline]
     pub(crate) fn new(segments: &'a [Segment]) -> Self {
         Self {
             segments: segments.iter(),
@@ -200,6 +218,7 @@ impl<'a> GapsIter<'a> {
 impl Iterator for GapsIter<'_> {
     type Item = RangeInclusive<u32>;
 
+    #[inline]
     fn next(&mut self) -> Option<RangeInclusive<u32>> {
         // Example: `segments = [2, 2, 5, 6]` (yields `1..=1`, then `3..=4`):
         for seg in self.segments.by_ref() {
@@ -235,6 +254,7 @@ impl Iterator for GapsIter<'_> {
         None
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         (0, Some(self.segments.len()))
     }
