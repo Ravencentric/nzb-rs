@@ -9,7 +9,7 @@ on:
       - main
   workflow_dispatch:
 
-env: 
+env:
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -29,7 +29,6 @@ jobs:
         with:
           tool: cargo-hack
 
-      - run: cargo build --locked
       - run: cargo hack test --feature-powerset --locked
       - run: cargo clippy --all-features --all-targets --locked -- -D warnings
       - run: cargo clippy --no-default-features --all-targets --locked -- -D warnings
