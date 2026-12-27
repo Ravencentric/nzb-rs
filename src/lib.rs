@@ -1,4 +1,6 @@
 #![doc = include_str!("../README.md")]
+// Kept here instead of `[lints.rust]` in `Cargo.toml` because Cargo applies
+// `[lints.rust]` to test targets too, causing `missing_docs` errors in test files.
 #![warn(missing_docs)]
 
 mod errors;
