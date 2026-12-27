@@ -295,6 +295,10 @@ impl<'de> serde::Deserialize<'de> for File {
 impl File {
     /// Creates a new [`File`] instance.
     ///
+    /// Groups are trimmed, sorted, and deduplicated (whitespace-only entries are
+    /// dropped). Segments are sorted and deduplicated by sequence number, keeping
+    /// the first segment seen for each number.
+    ///
     /// # Errors
     ///
     /// Returns [`FileError::MissingGroups`] if no valid groups are provided,
@@ -333,6 +337,7 @@ impl File {
         groups.sort_unstable();
         groups.dedup();
         segments.sort_by_key(Segment::number);
+        segments.dedup_by_key(|s| s.number());
 
         let subject = subject.into();
         let size = segments
@@ -457,7 +462,11 @@ mod tests {
             TIMESTAMP,
             "",
             [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
-            segments([2, 1]),
+            [
+                Segment::new(2, 200, "second-first@example").unwrap(),
+                Segment::new(1, 100, "first@example").unwrap(),
+                Segment::new(2, 999, "second-dup@example").unwrap(),
+            ],
         )
         .unwrap();
 
@@ -465,7 +474,14 @@ mod tests {
         assert_eq!(file.subject(), "");
         assert_eq!(file.path(), None);
         assert_eq!(file.groups(), ["alt.binaries.a", "alt.binaries.b"]);
-        assert_eq!(file.segments().iter().map(Segment::number).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(
+            file.segments().as_slice(),
+            [
+                Segment::new(1, 100, "first@example").unwrap(),
+                Segment::new(2, 200, "second-first@example").unwrap(),
+            ]
+        );
+        assert_eq!(file.size(), 300);
     }
 
     struct ObfuscatedPathCase {

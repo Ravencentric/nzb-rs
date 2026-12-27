@@ -103,38 +103,18 @@ impl<'a> Gaps<'a> {
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        let last = self.0.last().expect("segments should be non-empty");
-        // fast path: if the last number is greater than the length,
-        // then there are definitely gaps.
-        if u64::from(last.number()) > self.0.len() as u64 {
-            return false;
-        }
-        self.iter().next().is_none()
+        self.total() == 0
     }
 
     /// Total number of missing segment numbers in `1..=last().number()`.
+    #[inline]
     #[must_use]
     pub fn total(&self) -> u32 {
-        // This used to be a single line method:
-        // self.iter().map(|r| r.last - r.start + 1).sum()
-        //
-        // But for some reason the above did not get optimized by the compiler
-        // to be equivalent to a hand written loop (which is faster here).
-
-        // Imagine: `segments = [2, 2, 5, 6]` (missing `1` and `3..=4`, total = 3):
-        let mut total = 0u32;
-        let mut expected = 1u32; // segment numbers are 1-based, so we expect 1 first
-        for seg in self.0 {
-            let num = seg.number();
-            if num > expected {
-                // - `num = 2, expected = 1`: missed `1` (`2 - 1 = 1`)
-                // - `num = 5, expected = 3`: missed `3, 4` (`5 - 3 = 2`)
-                total += num - expected;
-            }
-            // Expected is always the last number we saw plus 1.
-            expected = num.saturating_add(1);
-        }
-        total
+        let last = self.0.last().expect("segments should be non-empty");
+        // Segments have strictly increasing positive numbers in `1..=last.number()`,
+        // so `len <= last.number() <= u32::MAX` always holds.
+        let len = u32::try_from(self.0.len()).expect("unique segment count cannot exceed u32::MAX");
+        last.number() - len
     }
 }
 
@@ -245,7 +225,7 @@ impl<'a> Segments<'a> {
     #[inline]
     pub(crate) fn new(segments: &'a [Segment]) -> Self {
         debug_assert!(!segments.is_empty());
-        debug_assert!(segments.is_sorted_by_key(Segment::number));
+        debug_assert!(segments.is_sorted_by(|a, b| a.number() < b.number()));
         Self(segments)
     }
 
@@ -392,12 +372,12 @@ mod tests {
 
     #[test]
     fn test_segments_view_accessors_and_conversions() {
-        let segs = segments([1, 2, 2, 3]);
+        let segs = segments([1, 2, 3, 4]);
         let view = Segments::new(&segs);
 
         assert_eq!(view.len(), 4);
         assert_eq!(view.first().number(), 1);
-        assert_eq!(view.last().number(), 3);
+        assert_eq!(view.last().number(), 4);
         assert_eq!(view.get(1).unwrap().number(), 2);
         assert_eq!(view.get(4), None);
         assert_eq!(view.get(1..3).unwrap().len(), 2);
@@ -430,8 +410,8 @@ mod tests {
         total: 4,
         display: "1-4",
     })]
-    #[case::complete_with_duplicates(GapsCase {
-        numbers: &[1, 2, 2, 3],
+    #[case::complete_multi(GapsCase {
+        numbers: &[1, 2, 3],
         ranges: &[],
         total: 0,
         display: "",
@@ -442,14 +422,14 @@ mod tests {
         total: 4,
         display: "1-2, 5-6",
     })]
-    #[case::duplicate_masked_gap(GapsCase {
-        numbers: &[1, 2, 2, 4],
+    #[case::single_middle_gap(GapsCase {
+        numbers: &[1, 2, 4],
         ranges: &[(3, 3)],
         total: 1,
         display: "3",
     })]
     #[case::adversarial_u32_max(GapsCase {
-        numbers: &[u32::MAX, u32::MAX],
+        numbers: &[u32::MAX],
         ranges: &[(1, u32::MAX - 1)],
         total: u32::MAX - 1,
         display: "1-4294967294",
@@ -483,17 +463,17 @@ mod tests {
         };
 
         let gapped = segments([3, 4, 7]);
-        let masked = segments([1, 2, 2, 4]);
-        let unmasked = segments([1, 2, 4]);
+        let gap_at_three_a = segments([1, 2, 4]);
+        let gap_at_three_b = segments([1, 2, 4, 5]);
 
         let gapped_gaps = Segments::new(&gapped).gaps();
-        let masked_gaps = Segments::new(&masked).gaps();
-        let unmasked_gaps = Segments::new(&unmasked).gaps();
+        let gaps_a = Segments::new(&gap_at_three_a).gaps();
+        let gaps_b = Segments::new(&gap_at_three_b).gaps();
 
         // Different underlying segments yielding the same gaps are equal and hash identically.
-        assert_eq!(masked_gaps, unmasked_gaps);
-        assert_eq!(hash_of(masked_gaps), hash_of(unmasked_gaps));
-        assert!(gapped_gaps < masked_gaps);
+        assert_eq!(gaps_a, gaps_b);
+        assert_eq!(hash_of(gaps_a), hash_of(gaps_b));
+        assert!(gapped_gaps < gaps_a);
         assert_eq!(gapped_gaps.iter().flatten().collect::<Vec<_>>(), [1, 2, 5, 6]);
     }
 
