@@ -58,17 +58,24 @@ impl<'de> serde::Deserialize<'de> for Nzb {
     }
 }
 
+fn parse_with_limit(s: &str, limit: usize) -> Result<Nzb, NzbParseError> {
+    if s.len() > limit {
+        return Err(NzbParseError::SizeLimit { limit });
+    }
+    let nzb = xml::parse_document(s)?;
+    if !nzb.root_element().has_tag_name("nzb") {
+        return Err(NzbParseError::InvalidRootElement);
+    }
+    let meta = Meta::parse(&nzb);
+    let files = parse_files(&nzb)?;
+    Ok(Nzb::new(meta, files)?)
+}
+
 impl FromStr for Nzb {
     type Err = NzbParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let nzb = xml::parse_document(s)?;
-        if !nzb.root_element().has_tag_name("nzb") {
-            return Err(NzbParseError::InvalidRootElement);
-        }
-        let meta = Meta::parse(&nzb);
-        let files = parse_files(&nzb)?;
-        Ok(Self::new(meta, files)?)
+        parse_with_limit(s, io::MAX_INPUT_SIZE)
     }
 }
 
@@ -96,9 +103,12 @@ impl Nzb {
 
     /// Parses a string into an [`Nzb`] instance.
     ///
+    /// Input is capped at 512 MiB to guard against excessive memory use.
+    ///
     /// # Errors
     ///
     /// This function returns an [`NzbParseError`] in the following cases:
+    /// - If the input exceeds the 512 MiB size limit.
     /// - If the XML is malformed and cannot be parsed.
     /// - If the NZB structure is invalid or missing required components.
     ///
@@ -930,5 +940,18 @@ mod tests {
     ])]
     fn test_files_is_obfuscated_false(#[case] files: Vec<TestFile>) {
         assert!(!nzb(files).files().is_obfuscated());
+    }
+
+    #[test]
+    fn test_parse_size_limit() {
+        let xml = crate::testing::Fixture::new("spec_example.nzb").text();
+
+        assert!(parse_with_limit(&xml, xml.len()).is_ok());
+
+        let too_small = xml.len() - 1;
+        assert_eq!(
+            parse_with_limit(&xml, too_small).unwrap_err(),
+            NzbParseError::SizeLimit { limit: too_small }
+        );
     }
 }

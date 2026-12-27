@@ -80,7 +80,7 @@ fn main() -> Result<(), NzbFromFileError> {
 ## Safety
 
 - `nzb-rs` forbids `unsafe` code and uses [`roxmltree`](https://crates.io/crates/roxmltree) (also written in safe Rust) for XML parsing with DTD entity expansion disabled.
-- File reads, raw byte inputs, and gzip decompression are capped at 512 MiB to guard against excessive memory use and decompression bombs.
+- All inputs (strings, raw bytes, file reads, and gzip decompression) are capped at 512 MiB to guard against excessive memory use and decompression bombs.
 - Parsing untrusted input should never panic; any panic is a bug and should be reported.
 
 ## Acknowledgements
