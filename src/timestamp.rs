@@ -185,22 +185,25 @@ fn parse_rfc3339(s: &str) -> Result<Timestamp, TimestampError> {
     Ok(Timestamp(secs))
 }
 
-// ---------------------------------------------------------------------------
-// Proleptic Gregorian calendar math (Neri-Schneider, adapted from jiff-core)
-// ---------------------------------------------------------------------------
+// Gonna be honest the functions and algorithms below are beyond me.
+// I have copied them from [`jiff`](https://github.com/BurntSushi/jiff) almost verbatim because they
+// are already used in a battle-tested library and are faster than
+// anything I would have written anyway.
+//
+// I've also made sure to link back to the original with proper credit.
 
 /// Converts days since `1970-01-01` (`0..=2_932_896`) to `(year, month, day)`.
 ///
-/// Adapted from `jiff-core`'s `UnixEpochDay::to_date` (`Unlicense OR MIT`):
+/// Copied from `jiff-core`'s `UnixEpochDay::to_date` (`Unlicense OR MIT`):
 /// <https://github.com/BurntSushi/jiff/blob/3655c2fe0a546984b8b6e64bc77db44e7ad25eaf/crates/jiff-core/src/civil/date.rs#L1001-L1030>
 ///
-/// Original Neri-Schneider algorithm:
+/// which in turn references the original Neri-Schneider algorithm:
 /// <https://github.com/cassioneri/eaf/blob/684d3cc32d14eee371d0abe4f683d6d6a49ed5c1/algorithms/neri_schneider.hpp#L40-L71>
 #[expect(
     non_upper_case_globals,
     non_snake_case,
     clippy::cast_possible_truncation,
-    reason = "mimics Neri-Schneider / jiff-core source; values are bounded to 1970..=9999, 1..=12, 1..=31"
+    reason = "mimics jiff-core source, values are bounded to 1970..=9999, 1..=12, 1..=31"
 )]
 fn to_date(days: u64) -> (u16, u8, u8) {
     const s: u32 = 82;
@@ -236,13 +239,9 @@ fn to_date(days: u64) -> (u16, u8, u8) {
 /// Adapted from `jiff-core`'s `Date::to_unix_epoch_day` (`Unlicense OR MIT`):
 /// <https://github.com/BurntSushi/jiff/blob/3655c2fe0a546984b8b6e64bc77db44e7ad25eaf/crates/jiff-core/src/civil/date.rs#L525-L548>
 ///
-/// Original Neri-Schneider algorithm:
+/// which in turn references the original Neri-Schneider algorithm:
 /// <https://github.com/cassioneri/eaf/blob/684d3cc32d14eee371d0abe4f683d6d6a49ed5c1/algorithms/neri_schneider.hpp#L83-L102>
-#[expect(
-    non_upper_case_globals,
-    non_snake_case,
-    reason = "mimics Neri-Schneider / jiff-core source"
-)]
+#[expect(non_upper_case_globals, non_snake_case, reason = "mimics jiff-core source")]
 fn to_unix_epoch_day(year: u16, month: u8, day: u8) -> u64 {
     const s: u32 = 82;
     const K: u32 = 719_468 + 146_097 * s;
@@ -271,25 +270,23 @@ fn to_unix_epoch_day(year: u16, month: u8, day: u8) -> u64 {
 /// Adapted from `jiff-core`'s `civil::is_leap_year` (`Unlicense OR MIT`):
 /// <https://github.com/BurntSushi/jiff/blob/3655c2fe0a546984b8b6e64bc77db44e7ad25eaf/crates/jiff-core/src/civil/mod.rs#L173-L193>
 ///
-/// Original Falk Hüffner check (valid for `0..=102_499`):
-/// <https://hueffner.de/falk/blog/a-leap-year-check-in-three-instructions.html>
+/// The above linked source goes in more details on this algorithm (Falk Hüffner's)
+/// which is a great read and you should consider checking it out.
 #[inline]
 fn is_leap_year(year: u16) -> bool {
     const MUL: u32 = 1_073_750_999;
     const MASK: u32 = 3_221_352_463;
     const CUTOFF: u32 = 126_976;
 
-    (u32::from(year).wrapping_mul(MUL) & MASK) <= CUTOFF
+    let year = u32::from(year);
+    (year.wrapping_mul(MUL) & MASK) <= CUTOFF
 }
 
 /// Returns the number of days in `month` (caller must ensure `month` is in `1..=12`).
 ///
 /// Adapted from `jiff-core`'s `civil::days_in_month` (`Unlicense OR MIT`):
 /// <https://github.com/BurntSushi/jiff/blob/3655c2fe0a546984b8b6e64bc77db44e7ad25eaf/crates/jiff-core/src/civil/mod.rs#L206-L214>
-#[expect(
-    clippy::decimal_bitwise_operands,
-    reason = "30 is the base day count of non-February months, matching jiff-core"
-)]
+#[expect(clippy::decimal_bitwise_operands, reason = "mimics jiff-core source")]
 #[inline]
 fn days_in_month(year: u16, month: u8) -> u8 {
     debug_assert!((1..=12).contains(&month));
