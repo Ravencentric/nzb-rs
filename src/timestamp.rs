@@ -185,12 +185,14 @@ fn parse_rfc3339(s: &str) -> Result<Timestamp, TimestampError> {
     Ok(Timestamp(secs))
 }
 
+// ---------------------------------------------------------------------------
 // Gonna be honest, the functions and algorithms below are beyond me.
-// I have copied them from [`jiff`](https://github.com/BurntSushi/jiff) almost verbatim because they
-// are already used in a battle-tested library and are faster than
-// anything I would have written anyway.
+// I have copied them from [`jiff`](https://github.com/BurntSushi/jiff)
+// almost verbatim because they are already used in a battle-tested
+// library and are faster than anything I would have written anyway.
 //
 // I've also made sure to link back to the original with proper credit.
+// ---------------------------------------------------------------------------
 
 /// Converts days since `1970-01-01` (`0..=2_932_896`) to `(year, month, day)`.
 ///
