@@ -23,55 +23,30 @@ Features:
 
 ## Example
 
-```rust
-use nzb_rs::{Nzb, NzbParseError};
-
-fn main() -> Result<(), NzbParseError> {
-    let xml = r#"
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-        <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-            <head>
-                <meta type="title">Big Buck Bunny</meta>
-                <meta type="category">TV</meta>
-                <meta type="imdb">tt1254207</meta>
-            </head>
-            <file poster="John &lt;nzb@nowhere.example&gt;" date="1706440708" subject="[1/1] - &quot;Big Buck Bunny - S01E01.mkv&quot; yEnc (1/2) 1478616">
-                <groups>
-                    <group>alt.binaries.boneless</group>
-                </groups>
-                <segments>
-                    <segment bytes="739067" number="1">9cacde4c986547369becbf97003fb2c5-9483514693959@example</segment>
-                    <segment bytes="739549" number="2">70a3a038ce324e618e2751e063d6a036-7285710986748@example</segment>
-                </segments>
-            </file>
-        </nzb>
-        "#;
-
-    let nzb = Nzb::parse(xml)?;
-    assert_eq!(nzb.meta().title(), Some("Big Buck Bunny"));
-    assert_eq!(nzb.meta().extra("imdb"), ["tt1254207"]);
-
-    let primary = nzb.files().primary();
-    assert_eq!(primary.path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
-    assert!(primary.segments().gaps().is_empty());
-    assert!(nzb.par2().is_empty());
-    Ok(())
-}
-```
-
-Or read directly from disk (plain `.nzb` or gzip-compressed `.nzb.gz`, detected automatically):
-
 ```rust,no_run
 use nzb_rs::{Nzb, NzbFromFileError};
 
 fn main() -> Result<(), NzbFromFileError> {
+    // Plain `.nzb` and gzip-compressed `.nzb.gz` are detected automatically.
+    // Use `Nzb::parse(xml)` or `Nzb::from_bytes(bytes)` for in-memory inputs.
     let nzb = Nzb::from_file("release.nzb.gz")?;
-    println!(
-        "{} ({} bytes)",
-        nzb.files().primary().path().map_or("unknown", |p| p.name()),
-        nzb.size()
-    );
+
+    if let Some(title) = nzb.meta().title() {
+        println!("Title: {title}");
+    }
+
+    let files = nzb.files();
+    println!("Size: {} bytes ({:.1}% PAR2)", nzb.size(), nzb.par2().percentage());
+    println!("RAR: {}, Obfuscated: {}", files.is_rar(), files.is_obfuscated());
+
+    if let Some(path) = files.primary().path() {
+        println!("Primary file: {}", path.name());
+    }
+
+    for file in files {
+        println!("{} ({} segments)", file.subject(), file.segments().len());
+    }
+
     Ok(())
 }
 ```
