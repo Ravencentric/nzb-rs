@@ -38,6 +38,11 @@ impl FileCache {
 ///
 /// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
 /// are treated as path separators identically on all platforms.
+///
+/// Note that this is raw text extracted from an untrusted subject string and may
+/// contain characters unsafe for filesystems (such as `/` inside bracketed counters
+/// like `[04/25]`, parent traversal `..`, or OS-reserved characters). Sanitize it
+/// before using it with filesystem APIs.
 #[derive(Copy, Clone)]
 pub struct FilePath<'a> {
     path: &'a str,
@@ -71,6 +76,10 @@ impl<'a> FilePath<'a> {
     }
 
     /// Final file name component (with its extension), without any directory prefix.
+    ///
+    /// Note that this is raw subject text and may still contain `/` or `\` inside
+    /// bracketed groups (e.g. `[04/25] - Song.flac`) or other OS-invalid characters;
+    /// sanitize it before passing to filesystem APIs.
     #[inline]
     #[must_use]
     pub fn name(&self) -> &'a str {

@@ -236,7 +236,7 @@ impl Nzb {
         Par2(self)
     }
 
-    /// Total size of all the files in the NZB.
+    /// Total size of all entries (content and `.par2` files) in bytes.
     #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
