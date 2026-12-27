@@ -37,7 +37,7 @@ impl MetaType {
 ///
 /// Whitespace-only values and keys are ignored when building or deserializing.
 /// Standard metadata keys (`title`, `category`, `password`, `tag`) belong on their
-/// dedicated fields and are ignored if passed through `extra` / `extras`.
+/// dedicated fields and are ignored if passed through [`MetaBuilder::extra`] or [`MetaBuilder::extras`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Meta {

@@ -161,10 +161,10 @@ impl Nzb {
     /// # Example
     ///
     /// ```rust
-    /// use nzb_rs::{Nzb, NzbFromBytesError};
+    /// use nzb_rs::Nzb;
     ///
-    /// fn main() -> Result<(), NzbFromBytesError> {
-    ///     let bytes = std::fs::read("tests/nzbs/big_buck_bunny.nzb").unwrap();
+    /// fn main() -> Result<(), Box<dyn std::error::Error>> {
+    ///     let bytes = std::fs::read("tests/nzbs/big_buck_bunny.nzb")?;
     ///     let nzb = Nzb::from_bytes(&bytes)?;
     ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())

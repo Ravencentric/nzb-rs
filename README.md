@@ -53,8 +53,7 @@ fn main() -> Result<(), NzbParseError> {
     assert_eq!(nzb.meta().extra("imdb"), ["tt1254207"]);
 
     let primary = nzb.files().primary();
-    let path = primary.path().unwrap();
-    assert_eq!(path.name(), "Big Buck Bunny - S01E01.mkv");
+    assert_eq!(primary.path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     assert!(primary.segments().gaps().is_empty());
     assert!(nzb.par2().is_empty());
     Ok(())
