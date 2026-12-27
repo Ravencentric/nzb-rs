@@ -271,7 +271,7 @@ impl<'a> Files<'a> {
     }
 
     /// Number of content files. Always at least `1`.
-    #[allow(clippy::len_without_is_empty)]
+    #[expect(clippy::len_without_is_empty, reason = "Files is always non-empty")]
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {

@@ -263,7 +263,7 @@ impl<'a> Segments<'a> {
     }
 
     /// Number of segments. Always at least `1`.
-    #[allow(clippy::len_without_is_empty)]
+    #[expect(clippy::len_without_is_empty, reason = "Segments is always non-empty")]
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
