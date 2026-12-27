@@ -185,7 +185,7 @@ fn parse_rfc3339(s: &str) -> Result<Timestamp, TimestampError> {
     Ok(Timestamp(secs))
 }
 
-// Gonna be honest the functions and algorithms below are beyond me.
+// Gonna be honest, the functions and algorithms below are beyond me.
 // I have copied them from [`jiff`](https://github.com/BurntSushi/jiff) almost verbatim because they
 // are already used in a battle-tested library and are faster than
 // anything I would have written anyway.
@@ -270,7 +270,7 @@ fn to_unix_epoch_day(year: u16, month: u8, day: u8) -> u64 {
 /// Adapted from `jiff-core`'s `civil::is_leap_year` (`Unlicense OR MIT`):
 /// <https://github.com/BurntSushi/jiff/blob/3655c2fe0a546984b8b6e64bc77db44e7ad25eaf/crates/jiff-core/src/civil/mod.rs#L173-L193>
 ///
-/// The above linked source goes in more details on this algorithm (Falk Hüffner's)
+/// The above linked source goes into more detail on this algorithm (Falk Hüffner's),
 /// which is a great read and you should consider checking it out.
 #[inline]
 fn is_leap_year(year: u16) -> bool {
