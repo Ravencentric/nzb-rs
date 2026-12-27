@@ -29,12 +29,14 @@ pub struct FilePath<'a> {
 
 impl<'a> FilePath<'a> {
     /// Full extracted path, including any directory prefix.
+    #[inline]
     #[must_use]
     pub fn as_str(&self) -> &'a str {
         self.path
     }
 
     /// Directory prefix before the final path separator, if any.
+    #[inline]
     #[must_use]
     pub fn parent(&self) -> Option<&'a str> {
         if self.name == 0 {
@@ -51,12 +53,14 @@ impl<'a> FilePath<'a> {
     }
 
     /// Final file name component (with its extension), without any directory prefix.
+    #[inline]
     #[must_use]
     pub fn name(&self) -> &'a str {
         &self.path[self.name..]
     }
 
     /// Final file name component without its extension.
+    #[inline]
     #[must_use]
     pub fn stem(&self) -> &'a str {
         match self.ext {
@@ -66,6 +70,7 @@ impl<'a> FilePath<'a> {
     }
 
     /// Extension of the final file name component (without the leading dot), if any.
+    #[inline]
     #[must_use]
     pub fn extension(&self) -> Option<&'a str> {
         self.ext.map(|ext| &self.path[ext.get()..])
@@ -74,6 +79,7 @@ impl<'a> FilePath<'a> {
     /// Returns [`true`] if the final file name component has the specified extension.
     ///
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
+    #[inline]
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         self.extension()
@@ -82,6 +88,7 @@ impl<'a> FilePath<'a> {
 
     /// Returns [`true`] if the path is absolute on Unix or Windows
     /// (starts with `/`, a UNC/verbatim prefix `\\`, or a drive root like `C:\` or `C:/`).
+    #[inline]
     #[must_use]
     pub fn is_absolute(&self) -> bool {
         matches!(
@@ -104,6 +111,7 @@ impl fmt::Display for FilePath<'_> {
 }
 
 impl PartialEq for FilePath<'_> {
+    #[inline]
     fn eq(&self, other: &Self) -> bool {
         self.path == other.path
     }
@@ -112,18 +120,21 @@ impl PartialEq for FilePath<'_> {
 impl Eq for FilePath<'_> {}
 
 impl PartialOrd for FilePath<'_> {
+    #[inline]
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for FilePath<'_> {
+    #[inline]
     fn cmp(&self, other: &Self) -> Ordering {
         self.path.cmp(other.path)
     }
 }
 
 impl Hash for FilePath<'_> {
+    #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.path.hash(state);
     }
@@ -137,48 +148,56 @@ impl serde::Serialize for FilePath<'_> {
 }
 
 impl AsRef<str> for FilePath<'_> {
+    #[inline]
     fn as_ref(&self) -> &str {
         self.path
     }
 }
 
 impl<'a> From<FilePath<'a>> for &'a str {
+    #[inline]
     fn from(path: FilePath<'a>) -> Self {
         path.path
     }
 }
 
 impl PartialEq<str> for FilePath<'_> {
+    #[inline]
     fn eq(&self, other: &str) -> bool {
         self.path == other
     }
 }
 
 impl PartialEq<&str> for FilePath<'_> {
+    #[inline]
     fn eq(&self, other: &&str) -> bool {
         self.path == *other
     }
 }
 
 impl PartialEq<String> for FilePath<'_> {
+    #[inline]
     fn eq(&self, other: &String) -> bool {
         self.path == other
     }
 }
 
 impl PartialEq<FilePath<'_>> for str {
+    #[inline]
     fn eq(&self, other: &FilePath<'_>) -> bool {
         self == other.path
     }
 }
 
 impl PartialEq<FilePath<'_>> for &str {
+    #[inline]
     fn eq(&self, other: &FilePath<'_>) -> bool {
         *self == other.path
     }
 }
 
 impl PartialEq<FilePath<'_>> for String {
+    #[inline]
     fn eq(&self, other: &FilePath<'_>) -> bool {
         self == other.path
     }
@@ -317,42 +336,49 @@ impl File {
     }
 
     /// Poster of the file.
+    #[inline]
     #[must_use]
     pub fn poster(&self) -> &str {
         &self.poster
     }
 
     /// Date and time the file was posted, in UTC.
+    #[inline]
     #[must_use]
     pub fn posted_at(&self) -> Timestamp {
         self.posted_at
     }
 
     /// Subject associated with the file.
+    #[inline]
     #[must_use]
     pub fn subject(&self) -> &str {
         &self.subject
     }
 
     /// Usenet groups listed for the file.
+    #[inline]
     #[must_use]
     pub fn groups(&self) -> &[String] {
         &self.groups
     }
 
     /// Segments that make up the file.
+    #[inline]
     #[must_use]
     pub fn segments(&self) -> Segments<'_> {
         Segments::new(&self.segments)
     }
 
     /// Size of the file calculated from the sum of segment sizes.
+    #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
         self.cache.size
     }
 
     /// File path extracted from the subject, if a valid filename could be identified.
+    #[inline]
     #[must_use]
     pub fn path(&self) -> Option<FilePath<'_>> {
         self.cache.path.map(|span| FilePath {
@@ -365,12 +391,14 @@ impl File {
     /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
     ///
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
+    #[inline]
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
         self.path().is_some_and(|path| path.has_extension(ext))
     }
 
     /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
+    #[inline]
     #[must_use]
     pub fn is_par2(&self) -> bool {
         self.path()
@@ -379,6 +407,7 @@ impl File {
     }
 
     /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
+    #[inline]
     #[must_use]
     pub fn is_rar(&self) -> bool {
         self.path()
@@ -387,6 +416,7 @@ impl File {
     }
 
     /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
+    #[inline]
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
         self.path().is_none_or(|path| subject::is_obfuscated(path.stem()))

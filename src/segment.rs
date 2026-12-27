@@ -67,18 +67,21 @@ impl Segment {
     }
 
     /// Sequence number of the segment within the file.
+    #[inline]
     #[must_use]
     pub fn number(&self) -> u32 {
         self.number
     }
 
     /// Size of the segment in bytes.
+    #[inline]
     #[must_use]
     pub fn size(&self) -> u32 {
         self.size
     }
 
     /// `Message-ID` of the segment.
+    #[inline]
     #[must_use]
     pub fn message_id(&self) -> &str {
         &self.message_id
@@ -91,11 +94,13 @@ pub struct Gaps<'a>(&'a [Segment]);
 
 impl<'a> Gaps<'a> {
     /// Returns an iterator over contiguous missing segment ranges in ascending order.
+    #[inline]
     pub fn iter(&self) -> iter::GapsIter<'a> {
         iter::GapsIter::new(self.0)
     }
 
     /// Returns [`true`] if no segment numbers in `1..=last().number()` are missing.
+    #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         let last = self.0.last().expect("segments should be non-empty");
@@ -214,6 +219,7 @@ impl<'a> IntoIterator for Gaps<'a> {
     type Item = RangeInclusive<u32>;
     type IntoIter = iter::GapsIter<'a>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
@@ -223,6 +229,7 @@ impl<'a> IntoIterator for &Gaps<'a> {
     type Item = RangeInclusive<u32>;
     type IntoIter = iter::GapsIter<'a>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
@@ -235,6 +242,7 @@ impl<'a> IntoIterator for &Gaps<'a> {
 pub struct Segments<'a>(&'a [Segment]);
 
 impl<'a> Segments<'a> {
+    #[inline]
     pub(crate) fn new(segments: &'a [Segment]) -> Self {
         debug_assert!(!segments.is_empty());
         debug_assert!(segments.is_sorted_by_key(Segment::number));
@@ -242,42 +250,49 @@ impl<'a> Segments<'a> {
     }
 
     /// Returns the underlying slice of segments.
+    #[inline]
     #[must_use]
     pub fn as_slice(&self) -> &'a [Segment] {
         self.0
     }
 
     /// Returns an iterator over the segments.
+    #[inline]
     pub fn iter(&self) -> slice::Iter<'a, Segment> {
         self.0.iter()
     }
 
     /// Number of segments. Always at least `1`.
     #[allow(clippy::len_without_is_empty)]
+    #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
     /// Returns a segment or subslice depending on the index, or [`None`] if out of bounds.
+    #[inline]
     #[must_use]
     pub fn get<I: SliceIndex<[Segment]>>(&self, index: I) -> Option<&'a I::Output> {
         self.0.get(index)
     }
 
     /// First segment in sequence order.
+    #[inline]
     #[must_use]
     pub fn first(&self) -> &'a Segment {
         self.0.first().expect("segments should be non-empty")
     }
 
     /// Last segment in sequence order.
+    #[inline]
     #[must_use]
     pub fn last(&self) -> &'a Segment {
         self.0.last().expect("segments should be non-empty")
     }
 
     /// Returns a view over the missing segment numbers in `1..=last().number()`.
+    #[inline]
     #[must_use]
     pub fn gaps(&self) -> Gaps<'a> {
         Gaps(self.0)
@@ -285,12 +300,14 @@ impl<'a> Segments<'a> {
 }
 
 impl AsRef<[Segment]> for Segments<'_> {
+    #[inline]
     fn as_ref(&self) -> &[Segment] {
         self.0
     }
 }
 
 impl<'a> From<Segments<'a>> for &'a [Segment] {
+    #[inline]
     fn from(segments: Segments<'a>) -> Self {
         segments.0
     }
@@ -299,6 +316,7 @@ impl<'a> From<Segments<'a>> for &'a [Segment] {
 impl<I: SliceIndex<[Segment]>> Index<I> for Segments<'_> {
     type Output = I::Output;
 
+    #[inline]
     fn index(&self, index: I) -> &Self::Output {
         &self.0[index]
     }
@@ -308,6 +326,7 @@ impl<'a> IntoIterator for Segments<'a> {
     type Item = &'a Segment;
     type IntoIter = slice::Iter<'a, Segment>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
     }
@@ -317,6 +336,7 @@ impl<'a> IntoIterator for &Segments<'a> {
     type Item = &'a Segment;
     type IntoIter = slice::Iter<'a, Segment>;
 
+    #[inline]
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
     }

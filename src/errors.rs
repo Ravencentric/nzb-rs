@@ -177,6 +177,7 @@ impl fmt::Display for NzbParseError {
 impl Error for NzbParseError {}
 
 impl From<NzbError> for NzbParseError {
+    #[inline]
     fn from(err: NzbError) -> Self {
         match err {
             NzbError::MissingFiles => Self::MissingFiles,
@@ -240,12 +241,14 @@ impl Error for NzbFromBytesError {
 }
 
 impl From<Utf8Error> for NzbFromBytesError {
+    #[inline]
     fn from(err: Utf8Error) -> Self {
         Self::Utf8(err)
     }
 }
 
 impl From<NzbParseError> for NzbFromBytesError {
+    #[inline]
     fn from(err: NzbParseError) -> Self {
         Self::Parse(err)
     }
@@ -348,6 +351,7 @@ impl Error for NzbFromFileError {
 
 impl NzbFromFileError {
     /// Returns the path of the file associated with this error.
+    #[inline]
     #[must_use]
     pub fn path(&self) -> &Path {
         match self {

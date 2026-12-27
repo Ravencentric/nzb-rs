@@ -189,6 +189,7 @@ impl MetaBuilder {
     }
 
     /// Consumes the builder and returns the constructed [`Meta`] instance.
+    #[inline]
     #[must_use]
     pub fn build(self) -> Meta {
         Meta {
@@ -203,12 +204,14 @@ impl MetaBuilder {
 
 impl Meta {
     /// Creates an empty [`Meta`] instance.
+    #[inline]
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Creates a new [`MetaBuilder`] instance.
+    #[inline]
     #[must_use]
     pub fn builder() -> MetaBuilder {
         MetaBuilder {
@@ -294,24 +297,28 @@ impl Meta {
     }
 
     /// Human-readable title associated with the NZB.
+    #[inline]
     #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
 
     /// Password entries associated with the NZB.
+    #[inline]
     #[must_use]
     pub fn passwords(&self) -> &[String] {
         &self.passwords
     }
 
     /// Tags associated with the NZB.
+    #[inline]
     #[must_use]
     pub fn tags(&self) -> &[String] {
         &self.tags
     }
 
     /// Category associated with the NZB.
+    #[inline]
     #[must_use]
     pub fn category(&self) -> Option<&str> {
         self.category.as_deref()
@@ -335,11 +342,13 @@ impl Meta {
     }
 
     /// Iterator over non-standard `(key, values)` metadata entries associated with the NZB.
+    #[inline]
     pub fn extras(&self) -> iter::ExtrasIter<'_> {
         iter::ExtrasIter::new(&self.extras)
     }
 
     /// Returns [`true`] if no metadata fields are populated.
+    #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.title.is_none()
