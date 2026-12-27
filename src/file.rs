@@ -112,17 +112,6 @@ impl<'a> FilePath<'a> {
         self.extension()
             .is_some_and(|file_ext| subject::ext_matches(file_ext, ext.as_ref()))
     }
-
-    /// Returns [`true`] if the path is absolute on Unix or Windows
-    /// (starts with `/`, a UNC/verbatim prefix `\\`, or a drive root like `C:\` or `C:/`).
-    #[inline]
-    #[must_use]
-    pub fn is_absolute(&self) -> bool {
-        matches!(
-            self.path.as_bytes(),
-            [b'/', ..] | [b'\\', b'\\', ..] | [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..]
-        )
-    }
 }
 
 impl fmt::Debug for FilePath<'_> {
@@ -676,28 +665,6 @@ mod tests {
         assert!(path.has_extension("MKV"));
         assert!(path.has_extension(".mkv"));
         assert!(!path.has_extension("mp4"));
-    }
-
-    #[rstest]
-    #[case::unix_root("/movie.mkv")]
-    #[case::unix_nested("/etc/passwd")]
-    #[case::windows_backslash(r"C:\Users\bob\movie.mkv")]
-    #[case::windows_forward_slash("c:/Users/bob/movie.mkv")]
-    #[case::windows_unc(r"\\server\share\movie.mkv")]
-    #[case::windows_verbatim(r"\\?\C:\movie.mkv")]
-    fn test_file_path_is_absolute(#[case] path: &str) {
-        assert!(TestFile::with_path(path).build().path().unwrap().is_absolute());
-    }
-
-    #[rstest]
-    #[case::flat("movie.mkv")]
-    #[case::relative_dir("Season 1/movie.mkv")]
-    #[case::parent_traversal("../movie.mkv")]
-    #[case::drive_relative("C:movie.mkv")]
-    #[case::colon_in_title("V: The Complete Series.mkv")]
-    #[case::rooted_backslash(r"\movie.mkv")]
-    fn test_file_path_is_relative(#[case] path: &str) {
-        assert!(!TestFile::with_path(path).build().path().unwrap().is_absolute());
     }
 
     #[test]
