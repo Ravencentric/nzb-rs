@@ -60,7 +60,7 @@ impl<'de> serde::Deserialize<'de> for Nzb {
 
 fn parse_with_limit(s: &str, limit: usize) -> Result<Nzb, NzbParseError> {
     if s.len() > limit {
-        return Err(NzbParseError::SizeLimit { limit });
+        return Err(NzbParseError::SizeLimitExceeded { limit });
     }
     let nzb = xml::parse_document(s)?;
     if !nzb.root_element().has_tag_name("nzb") {
@@ -981,7 +981,7 @@ mod tests {
         let too_small = xml.len() - 1;
         assert_eq!(
             parse_with_limit(&xml, too_small).unwrap_err(),
-            NzbParseError::SizeLimit { limit: too_small }
+            NzbParseError::SizeLimitExceeded { limit: too_small }
         );
     }
 }

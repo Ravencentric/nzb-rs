@@ -114,7 +114,7 @@ impl fmt::Display for FileAttributeKind {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NzbParseError {
     /// Indicates that the NZB input exceeded the maximum allowed size.
-    SizeLimit {
+    SizeLimitExceeded {
         /// The maximum allowed size in bytes.
         limit: usize,
     },
@@ -161,7 +161,7 @@ pub enum NzbParseError {
 impl fmt::Display for NzbParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SizeLimit { limit } => {
+            Self::SizeLimitExceeded { limit } => {
                 write!(f, "NZB input exceeds maximum allowed size of {limit} bytes")
             }
             Self::InvalidXml(err) => write!(f, "invalid XML: {err}"),
@@ -211,7 +211,7 @@ pub enum NzbFromBytesError {
     GzipUnsupported,
 
     /// Indicates that the NZB input (or its gzip-decompressed contents) exceeded the maximum allowed size.
-    SizeLimit {
+    SizeLimitExceeded {
         /// The maximum allowed size in bytes.
         limit: usize,
     },
@@ -226,7 +226,7 @@ impl fmt::Display for NzbFromBytesError {
             Self::Utf8(_) => f.write_str("NZB input is not valid UTF-8"),
             Self::Gzip(_) => f.write_str("failed to decompress gzipped NZB input"),
             Self::GzipUnsupported => f.write_str("NZB input is gzip-compressed, but the 'gzip' feature is not enabled"),
-            Self::SizeLimit { limit } => {
+            Self::SizeLimitExceeded { limit } => {
                 write!(f, "NZB input exceeds maximum allowed size of {limit} bytes")
             }
             Self::Parse(_) => f.write_str("failed to parse NZB document"),
@@ -240,7 +240,7 @@ impl Error for NzbFromBytesError {
             Self::Utf8(err) => Some(err),
             Self::Gzip(err) => Some(err),
             Self::Parse(err) => Some(err),
-            Self::GzipUnsupported | Self::SizeLimit { .. } => None,
+            Self::GzipUnsupported | Self::SizeLimitExceeded { .. } => None,
         }
     }
 }
@@ -256,7 +256,7 @@ impl From<NzbParseError> for NzbFromBytesError {
     #[inline]
     fn from(err: NzbParseError) -> Self {
         match err {
-            NzbParseError::SizeLimit { limit } => Self::SizeLimit { limit },
+            NzbParseError::SizeLimitExceeded { limit } => Self::SizeLimitExceeded { limit },
             err => Self::Parse(err),
         }
     }
@@ -296,7 +296,7 @@ pub enum NzbFromFileError {
     },
 
     /// Indicates that the NZB file (or its gzip-decompressed contents) exceeded the maximum allowed size.
-    SizeLimit {
+    SizeLimitExceeded {
         /// The path to the file.
         path: PathBuf,
         /// The maximum allowed size in bytes.
@@ -323,7 +323,7 @@ impl fmt::Display for NzbFromFileError {
                 "NZB file '{}' is gzip-compressed, but the 'gzip' feature is not enabled",
                 path.display()
             ),
-            Self::SizeLimit { path, limit } => write!(
+            Self::SizeLimitExceeded { path, limit } => write!(
                 f,
                 "NZB file '{}' exceeds maximum allowed size of {limit} bytes",
                 path.display()
@@ -339,7 +339,7 @@ impl Error for NzbFromFileError {
             Self::Io { source, .. } | Self::Gzip { source, .. } => Some(source),
             Self::Utf8 { source, .. } => Some(source),
             Self::Parse { source, .. } => Some(source),
-            Self::GzipUnsupported { .. } | Self::SizeLimit { .. } => None,
+            Self::GzipUnsupported { .. } | Self::SizeLimitExceeded { .. } => None,
         }
     }
 }
@@ -354,7 +354,7 @@ impl NzbFromFileError {
             | Self::Utf8 { path, .. }
             | Self::Gzip { path, .. }
             | Self::GzipUnsupported { path }
-            | Self::SizeLimit { path, .. }
+            | Self::SizeLimitExceeded { path, .. }
             | Self::Parse { path, .. } => path,
         }
     }
@@ -364,7 +364,7 @@ impl NzbFromFileError {
             NzbFromBytesError::Utf8(source) => Self::Utf8 { path, source },
             NzbFromBytesError::Gzip(source) => Self::Gzip { path, source },
             NzbFromBytesError::GzipUnsupported => Self::GzipUnsupported { path },
-            NzbFromBytesError::SizeLimit { limit } => Self::SizeLimit { path, limit },
+            NzbFromBytesError::SizeLimitExceeded { limit } => Self::SizeLimitExceeded { path, limit },
             NzbFromBytesError::Parse(source) => Self::Parse { path, source },
         }
     }
@@ -398,12 +398,12 @@ mod tests {
         let parse = NzbFromBytesError::from(NzbParseError::MissingFiles);
         assert!(parse.source().is_some());
 
-        let size_limit = NzbFromBytesError::from(NzbParseError::SizeLimit { limit: 10 });
-        assert!(matches!(size_limit, NzbFromBytesError::SizeLimit { limit: 10 }));
+        let size_limit = NzbFromBytesError::from(NzbParseError::SizeLimitExceeded { limit: 10 });
+        assert!(matches!(size_limit, NzbFromBytesError::SizeLimitExceeded { limit: 10 }));
         assert!(size_limit.source().is_none());
 
         assert!(NzbFromBytesError::GzipUnsupported.source().is_none());
-        assert!(NzbFromBytesError::SizeLimit { limit: 10 }.source().is_none());
+        assert!(NzbFromBytesError::SizeLimitExceeded { limit: 10 }.source().is_none());
     }
 
     #[test]
@@ -439,7 +439,11 @@ mod tests {
                 .source()
                 .is_none()
         );
-        assert!(NzbFromFileError::SizeLimit { path, limit: 10 }.source().is_none());
+        assert!(
+            NzbFromFileError::SizeLimitExceeded { path, limit: 10 }
+                .source()
+                .is_none()
+        );
     }
 
     #[test]
@@ -454,7 +458,7 @@ mod tests {
             Box::new(FileError::MissingSegments),
             Box::new(NzbError::MissingFiles),
             Box::new(NzbError::OnlyPar2Files),
-            Box::new(NzbParseError::SizeLimit { limit: 10 }),
+            Box::new(NzbParseError::SizeLimitExceeded { limit: 10 }),
             Box::new(NzbParseError::InvalidXml("unexpected EOF".to_owned())),
             Box::new(NzbParseError::InvalidXmlDeclaration),
             Box::new(NzbParseError::InvalidDoctype),
@@ -470,7 +474,7 @@ mod tests {
             Box::new(NzbFromBytesError::from(invalid_utf8_error())),
             Box::new(NzbFromBytesError::Gzip(io::Error::other("bad gzip"))),
             Box::new(NzbFromBytesError::GzipUnsupported),
-            Box::new(NzbFromBytesError::SizeLimit { limit: 10 }),
+            Box::new(NzbFromBytesError::SizeLimitExceeded { limit: 10 }),
             Box::new(NzbFromBytesError::from(NzbParseError::MissingFiles)),
             Box::new(NzbFromFileError::Io {
                 path: path.clone(),
@@ -485,7 +489,7 @@ mod tests {
                 source: io::Error::other("bad gzip"),
             }),
             Box::new(NzbFromFileError::GzipUnsupported { path: path.clone() }),
-            Box::new(NzbFromFileError::SizeLimit {
+            Box::new(NzbFromFileError::SizeLimitExceeded {
                 path: path.clone(),
                 limit: 10,
             }),
