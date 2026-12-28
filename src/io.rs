@@ -44,7 +44,7 @@ fn ungzip(bytes: &[u8], limit: usize) -> Result<Vec<u8>, NzbFromBytesError> {
         .read_to_end(&mut decompressed)
         .map_err(NzbFromBytesError::Gzip)?;
     if decompressed.len() > limit {
-        return Err(NzbFromBytesError::SizeLimit { limit });
+        return Err(NzbFromBytesError::SizeLimitExceeded { limit });
     }
     Ok(decompressed)
 }
@@ -57,7 +57,7 @@ fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileErro
     let cap = match file.metadata() {
         Ok(meta) if meta.is_file() => {
             if meta.len() > limit as u64 {
-                return Err(NzbFromFileError::SizeLimit {
+                return Err(NzbFromFileError::SizeLimitExceeded {
                     path: path.to_path_buf(),
                     limit,
                 });
@@ -76,7 +76,7 @@ fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileErro
             source,
         })?;
     if bytes.len() > limit {
-        return Err(NzbFromFileError::SizeLimit {
+        return Err(NzbFromFileError::SizeLimitExceeded {
             path: path.to_path_buf(),
             limit,
         });
@@ -86,7 +86,7 @@ fn read_with_limit(path: &Path, limit: usize) -> Result<Vec<u8>, NzbFromFileErro
 
 fn decode_bytes_with_limit(bytes: &[u8], limit: usize) -> Result<Cow<'_, str>, NzbFromBytesError> {
     if bytes.len() > limit {
-        return Err(NzbFromBytesError::SizeLimit { limit });
+        return Err(NzbFromBytesError::SizeLimitExceeded { limit });
     }
     if bytes.starts_with(&GZIP_MAGIC) {
         #[cfg(feature = "gzip")]
@@ -134,7 +134,7 @@ mod tests {
 
         let too_small = xml.len() - 1;
         let err = decode_bytes_with_limit(&xml, too_small).unwrap_err();
-        assert!(matches!(err, NzbFromBytesError::SizeLimit { limit } if limit == too_small));
+        assert!(matches!(err, NzbFromBytesError::SizeLimitExceeded { limit } if limit == too_small));
     }
 
     #[test]
@@ -151,7 +151,7 @@ mod tests {
         assert_eq!(err.path(), path);
         assert!(matches!(
             err,
-            NzbFromFileError::SizeLimit { path: p, limit } if p == path && limit == too_small
+            NzbFromFileError::SizeLimitExceeded { path: p, limit } if p == path && limit == too_small
         ));
     }
 
@@ -166,7 +166,7 @@ mod tests {
 
         let too_small = xml.len() - 1;
         let err = ungzip(&compressed, too_small).unwrap_err();
-        assert!(matches!(err, NzbFromBytesError::SizeLimit { limit } if limit == too_small));
+        assert!(matches!(err, NzbFromBytesError::SizeLimitExceeded { limit } if limit == too_small));
     }
 
     #[cfg(feature = "gzip")]
