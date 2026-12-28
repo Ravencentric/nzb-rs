@@ -25,7 +25,7 @@ fn test_invalid_xml() {
 
     assert_eq!(
         Nzb::parse(invalid_xml).unwrap_err(),
-        NzbParseError::XmlSyntax("the root node was opened but never closed".to_string())
+        NzbParseError::InvalidXml("the root node was opened but never closed".to_string())
     );
 }
 
