@@ -47,7 +47,7 @@ mod tests {
         assert_send_sync::<MetaBuilder>();
         assert_send_sync::<Timestamp>();
 
-        assert_send_sync::<iter::NamesIter<'_>>();
+        assert_send_sync::<iter::PathsIter<'_>>();
         assert_send_sync::<iter::PostersIter<'_>>();
         assert_send_sync::<iter::GroupsIter<'_>>();
         assert_send_sync::<iter::ExtrasIter<'_>>();

@@ -38,10 +38,16 @@ impl FileCache {
 /// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
 /// are treated as path separators identically on all platforms.
 ///
-/// Note that this is raw text extracted from an untrusted subject string and may
-/// contain characters unsafe for filesystems (such as `/` inside bracketed counters
-/// like `[04/25]`, parent traversal `..`, or OS-reserved characters). Sanitize it
-/// before using it with filesystem APIs.
+/// Many real-world NZBs (particularly BDMV and multi-folder releases, e.g.
+/// `BDMV/STREAM/00000.m2ts`) include a relative directory prefix rather than
+/// just a bare file name. Use [`parent`](Self::parent) and [`name`](Self::name)
+/// if you need those components separately.
+///
+/// Regardless of structure, this is raw text extracted from an untrusted
+/// subject string and can be any arbitrary string or path (such as an absolute
+/// path like `/evil.sh`, parent traversal like `../../evil.sh`, `/` inside
+/// bracketed counters like `[04/25]`, or OS-reserved characters). Handle it
+/// with care and sanitize it before passing it to filesystem APIs.
 #[derive(Copy, Clone)]
 pub struct FilePath<'a> {
     path: &'a str,
@@ -395,6 +401,9 @@ impl File {
     }
 
     /// File path extracted from the subject, if a valid filename could be identified.
+    ///
+    /// See [`FilePath`] for details on directory prefixes (common in BDMV releases)
+    /// and handling untrusted paths safely.
     #[inline]
     #[must_use]
     pub fn path(&self) -> Option<FilePath<'_>> {

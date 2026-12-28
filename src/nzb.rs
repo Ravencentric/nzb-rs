@@ -243,10 +243,12 @@ impl Nzb {
         self.files.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
-    /// Iterator over file names across all entries in the NZB.
+    /// Iterator over extracted [`FilePath`](crate::FilePath) values across all entries in the NZB.
+    ///
+    /// Entries whose subject does not contain an extractable file path are skipped.
     #[inline]
-    pub fn names(&self) -> iter::NamesIter<'_> {
-        iter::NamesIter::new(&self.files)
+    pub fn paths(&self) -> iter::PathsIter<'_> {
+        iter::PathsIter::new(&self.files)
     }
 
     /// Iterator over unique posters across all entries in the NZB.
@@ -331,10 +333,12 @@ impl<'a> Files<'a> {
         self.0.iter().fold(0u64, |acc, f| acc.saturating_add(f.size()))
     }
 
-    /// Iterator over file names across the content files.
+    /// Iterator over extracted [`FilePath`](crate::FilePath) values across the content files.
+    ///
+    /// Entries whose subject does not contain an extractable file path are skipped.
     #[inline]
-    pub fn names(&self) -> iter::NamesIter<'a> {
-        iter::NamesIter::new(self.0)
+    pub fn paths(&self) -> iter::PathsIter<'a> {
+        iter::PathsIter::new(self.0)
     }
 
     /// Iterator over unique posters across the content files.
@@ -550,10 +554,12 @@ impl<'a> Par2<'a> {
         (self.size() as f64 / total as f64) * 100.0
     }
 
-    /// Iterator over file names across the `.par2` files.
+    /// Iterator over extracted [`FilePath`](crate::FilePath) values across the `.par2` files.
+    ///
+    /// Entries whose subject does not contain an extractable file path are skipped.
     #[inline]
-    pub fn names(&self) -> iter::NamesIter<'a> {
-        iter::NamesIter::new(self.as_slice())
+    pub fn paths(&self) -> iter::PathsIter<'a> {
+        iter::PathsIter::new(self.as_slice())
     }
 
     /// Iterator over unique posters across the `.par2` files.
@@ -768,11 +774,11 @@ mod tests {
 
         // Entries are partitioned: content files sorted first, then par2 files sorted.
         assert_eq!(
-            nzb.names().collect::<Vec<_>>(),
+            nzb.paths().collect::<Vec<_>>(),
             ["movie.nfo", "movie.mkv", "movie.par2", "movie.vol00+01.par2"]
         );
         assert_eq!(
-            nzb.names().rev().collect::<Vec<_>>(),
+            nzb.paths().rev().collect::<Vec<_>>(),
             ["movie.vol00+01.par2", "movie.par2", "movie.mkv", "movie.nfo"]
         );
         assert_eq!(nzb.entries().len(), 4);
@@ -800,7 +806,7 @@ mod tests {
         assert_eq!((&files).into_iter().count(), 2);
         assert!(files.has_extension("mkv"));
         assert!(!files.has_extension("par2"));
-        assert_eq!(files.names().collect::<Vec<_>>(), ["movie.nfo", "movie.mkv"]);
+        assert_eq!(files.paths().collect::<Vec<_>>(), ["movie.nfo", "movie.mkv"]);
         assert_eq!(files.posters().collect::<Vec<_>>(), ["p-main", "p-nfo"]);
         assert_eq!(files.groups().collect::<Vec<_>>(), ["g.main", "g.nfo"]);
 
@@ -821,9 +827,9 @@ mod tests {
         assert_eq!(par2_slice.len(), 2);
         assert_eq!(par2.into_iter().count(), 2);
         assert_eq!((&par2).into_iter().count(), 2);
-        assert_eq!(par2.names().collect::<Vec<_>>(), ["movie.par2", "movie.vol00+01.par2"]);
+        assert_eq!(par2.paths().collect::<Vec<_>>(), ["movie.par2", "movie.vol00+01.par2"]);
         assert_eq!(
-            par2.names().rev().collect::<Vec<_>>(),
+            par2.paths().rev().collect::<Vec<_>>(),
             ["movie.vol00+01.par2", "movie.par2"]
         );
         assert_eq!(par2.posters().collect::<Vec<_>>(), ["p-par"]);
@@ -846,7 +852,7 @@ mod tests {
         assert_eq!(par2.get(0), None);
         assert_eq!(par2.size(), 0);
         assert_eq!(par2.percentage(), 0.0);
-        assert_eq!(par2.names().count(), 0);
+        assert_eq!(par2.paths().count(), 0);
         assert_eq!(par2.posters().len(), 0);
         assert_eq!(par2.groups().len(), 0);
     }

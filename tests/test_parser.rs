@@ -102,7 +102,7 @@ fn test_big_buck_bunny(#[case] name: &str) {
     );
 
     assert_eq!(
-        nzb.names().collect::<Vec<_>>(),
+        nzb.paths().collect::<Vec<_>>(),
         [
             "Big Buck Bunny - S01E01.mkv",
             "Big Buck Bunny - S01E01.mkv.par2",
@@ -111,9 +111,9 @@ fn test_big_buck_bunny(#[case] name: &str) {
             "Big Buck Bunny - S01E01.mkv.vol03+04.par2",
         ]
     );
-    assert_eq!(nzb.files().names().collect::<Vec<_>>(), ["Big Buck Bunny - S01E01.mkv"]);
+    assert_eq!(nzb.files().paths().collect::<Vec<_>>(), ["Big Buck Bunny - S01E01.mkv"]);
     assert_eq!(
-        nzb.par2().names().collect::<Vec<_>>(),
+        nzb.par2().paths().collect::<Vec<_>>(),
         [
             "Big Buck Bunny - S01E01.mkv.par2",
             "Big Buck Bunny - S01E01.mkv.vol00+01.par2",
