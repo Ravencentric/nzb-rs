@@ -189,23 +189,24 @@ fn file_path(subject: &str) -> Option<&str> {
     // ---------------------------------------------------------------------
     //
     // This matches a common Usenet pattern of:
-    //   [part/total] - <filename> yEnc (chunk/total) <digits>
+    //   [part/total] - <filename> yEnc (chunk/total) [<digits>]
     //
-    // Example:
+    // Examples:
     //   [011/116] - [Foobar] Violet Evergarden - 01.mkv yEnc (1/2401) 1720916370
+    //   [011/116] - [Foobar] Violet Evergarden - 01.mkv yEnc (1/2401)
     //
     // Parsed as:
     // - part: "[011/116]"
     // - filename: "[Foobar] Violet Evergarden - 01.mkv"
     // - chunk: "(1/2401)"
-    // - trailing digits: "1720916370"
+    // - optional trailing digits: "1720916370"
     if let Some((part, rest)) = split_once_trimmed(subject, "-")
         && is_counter(part)
         && let Some((filename, rest)) = rsplit_once_trimmed(rest, "yEnc")
-        && let Some((chunk, digits)) = split_once_trimmed(rest, " ")
-        && is_counter(chunk)
-        && is_number(digits)
+        && (is_counter(rest)
+            || split_once_trimmed(rest, " ").is_some_and(|(chunk, digits)| is_counter(chunk) && is_number(digits)))
         && !filename.is_empty()
+        && filename.bytes().any(|b| b != b'"')
     {
         return Some(filename);
     }
@@ -871,6 +872,54 @@ mod tests {
             filename: Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv"),
             stem: Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065]"),
             extension: Some("mkv"),
+        }
+    )]
+    #[case::unquoted_yenc_anime_release_no_size(
+        "[010/108] - [SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv yEnc (1/2014)",
+        NameParts {
+            filename: Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065].mkv"),
+            stem: Some("[SubsPlease] Ijiranaide, Nagatoro-san - 02 (1080p) [6E8E8065]"),
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::unquoted_yenc_unbalanced_bracket_no_size(
+        "[011/116] - [AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446].mkv yEnc (1/2401)",
+        NameParts {
+            filename: Some("[AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446].mkv"),
+            stem: Some("[AC-FFF] Highschool DxD BorN - 02 [BD][1080p-Hi10p] FLAC][Dual-Audio][442E5446]"),
+            extension: Some("mkv"),
+        }
+    )]
+    #[case::unquoted_yenc_uuid_no_size(
+        "[1/6] - 20b9152c-57eb-4d02-9586-66e30b8e3ac2 yEnc (1/22)",
+        NameParts {
+            filename: Some("20b9152c-57eb-4d02-9586-66e30b8e3ac2"),
+            stem: Some("20b9152c-57eb-4d02-9586-66e30b8e3ac2"),
+            extension: None,
+        }
+    )]
+    #[case::unquoted_yenc_empty_quotes_only(
+        r#"[1/10] - "" yEnc (1/1)"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
+    #[case::unquoted_yenc_empty_quotes_with_size(
+        r#"[1/10] - "" yEnc (1/1) 12345"#,
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
+        }
+    )]
+    #[case::unquoted_yenc_invalid_trailing_text(
+        "[1/6] - 20b9152c-57eb-4d02-9586-66e30b8e3ac2 yEnc (1/22) notanumber",
+        NameParts {
+            filename: None,
+            stem: None,
+            extension: None,
         }
     )]
     #[case::quoted_with_embedded_quotes(
