@@ -63,11 +63,12 @@ fn main() -> Result<(), NzbFromFileError> {
 
 Some parts of this project's codebase, including parsing-related logic and
 associated test cases, are inspired by or derived from
-[SABnzbd](https://github.com/sabnzbd/sabnzbd).
+[SABnzbd](https://github.com/sabnzbd/sabnzbd), and calendar date helpers in
+`Timestamp` are adapted from [jiff](https://github.com/BurntSushi/jiff).
 
-Thanks to the SABnzbd project and its contributors for their work. Related
+Thanks to both projects and their contributors for their work. Related
 sections of code are annotated with comments pointing back to the original
-SABnzbd sources where appropriate.
+sources where appropriate.
 
 ## License
 
