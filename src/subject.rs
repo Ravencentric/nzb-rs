@@ -471,19 +471,89 @@ fn is_standard_disc_file(stem: &str, ext: Option<&str>) -> bool {
     false
 }
 
+/// Matches `vol<digits>+<digits>` or `vol<digits>-<digits>` (case-insensitive).
+fn is_par2_vol_suffix(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.len() < 6 || !bytes[..3].eq_ignore_ascii_case(b"vol") {
+        return false;
+    }
+    let rest = &bytes[3..];
+    let Some(sep) = rest.iter().position(|&b| b == b'+' || b == b'-') else {
+        return false;
+    };
+    let (left, right) = (&rest[..sep], &rest[sep + 1..]);
+    !left.is_empty() && !right.is_empty() && left.iter().all(u8::is_ascii_digit) && right.iter().all(u8::is_ascii_digit)
+}
+
+/// Strips known multi-part or compound archive/recovery suffixes from `stem`
+/// before running the obfuscation heuristic (for example,
+/// `599c1c9e2bdfb5114044bf25152b7eaa.part01` with extension `rar` becomes
+/// `599c1c9e2bdfb5114044bf25152b7eaa`).
+fn strip_compound_suffix<'a>(stem: &'a str, ext: Option<&str>) -> &'a str {
+    let Some(ext) = ext else {
+        return stem;
+    };
+    let Some((base, suffix)) = stem.rsplit_once('.') else {
+        return stem;
+    };
+    if base.is_empty() {
+        return stem;
+    }
+
+    // `<base>.part01.rar`
+    if ext.eq_ignore_ascii_case("rar")
+        && suffix.len() > 4
+        && suffix.as_bytes()[..4].eq_ignore_ascii_case(b"part")
+        && suffix.as_bytes()[4..].iter().all(u8::is_ascii_digit)
+    {
+        return base;
+    }
+
+    // `<base>.vol01+02.par2` / `<base>.vol01-03.par2`
+    if ext.eq_ignore_ascii_case("par2") && is_par2_vol_suffix(suffix) {
+        return base;
+    }
+
+    // `<base>.7z.001`, `<base>.zip.001`, `<base>.rar.001`, `<base>.tar.001`
+    if !ext.is_empty()
+        && ext.bytes().all(|b| b.is_ascii_digit())
+        && (suffix.eq_ignore_ascii_case("7z")
+            || suffix.eq_ignore_ascii_case("zip")
+            || suffix.eq_ignore_ascii_case("rar")
+            || suffix.eq_ignore_ascii_case("tar"))
+    {
+        return base;
+    }
+
+    // `<base>.tar.gz`, `<base>.tar.bz2`, `<base>.tar.xz`, `<base>.tar.zst`
+    if (ext.eq_ignore_ascii_case("gz")
+        || ext.eq_ignore_ascii_case("bz2")
+        || ext.eq_ignore_ascii_case("xz")
+        || ext.eq_ignore_ascii_case("zst"))
+        && suffix.eq_ignore_ascii_case("tar")
+    {
+        return base;
+    }
+
+    stem
+}
+
 /// Returns `true` if the file stem (and optional extension) appears to be obfuscated,
 /// `false` otherwise.
 ///
 /// Based on SABnzbd’s [`is_probably_obfuscated`][0], with an allowlist for standard
 /// Blu-ray (`BDMV`) and DVD (`VIDEO_TS`) disc filenames (such as `00000.m2ts` and
-/// `VTS_01_1.VOB`). Unlike the original, this expects only the file stem (basename
-/// without extension) and optional extension, and does not handle full paths.
+/// `VTS_01_1.VOB`) and stripping of compound multi-part suffixes (such as `.part01.rar`,
+/// `.vol01+02.par2`, and `.7z.001`). Unlike the original, this expects only the file stem
+/// (basename without extension) and optional extension, and does not handle full paths.
 ///
 /// [0]: <https://github.com/sabnzbd/sabnzbd/blob/d21a1119932896c1f7fea1b804e99c70f05dbd19/sabnzbd/deobfuscate_filenames.py#L103>
 pub(crate) fn is_obfuscated(filestem: &str, ext: Option<&str>) -> bool {
     if is_standard_disc_file(filestem, ext) {
         return false;
     }
+
+    let filestem = strip_compound_suffix(filestem, ext);
 
     // In a lot of cases, we do not care about anything other than ASCII characters.
     // So, we can work on the byte level for minor performance gains.
@@ -1171,6 +1241,37 @@ mod tests {
     #[case::malformed_vts_long("VTS_01_12", "VOB")]
     fn test_is_obfuscated_disc_ext_with_non_standard_stem_true(#[case] stem: &str, #[case] ext: &str) {
         assert!(is_obfuscated(stem, Some(ext)));
+    }
+
+    #[rstest]
+    #[case::hex_part_rar("599c1c9e2bdfb5114044bf25152b7eaa.part01", "rar")]
+    #[case::hex_part_rar_upper("599c1c9e2bdfb5114044bf25152b7eaa.PART001", "RAR")]
+    #[case::mixed_random_part_rar("MUGNjK3zi65TtN.part01", "rar")]
+    #[case::long_random_part_rar("e0nFmxBNTprpbQiVQ44WeEwSrBkLlJ7IgaSj3uzFu455FVYG3q.part12", "rar")]
+    #[case::hex_par2_vol_dash("910a284f98ebf57f6a531cd96da48838.vol01-03", "par2")]
+    #[case::hex_par2_vol_plus("599c1c9e2bdfb5114044bf25152b7eaa.vol00+01", "par2")]
+    #[case::mixed_par2_vol_upper("MUGNjK3zi65TtN.VOL0+1", "PAR2")]
+    #[case::hex_split_7z("599c1c9e2bdfb5114044bf25152b7eaa.7z", "001")]
+    #[case::mixed_split_7z("MUGNjK3zi65TtN.7z", "001")]
+    #[case::hex_split_zip("599c1c9e2bdfb5114044bf25152b7eaa.zip", "001")]
+    #[case::hex_split_rar("599c1c9e2bdfb5114044bf25152b7eaa.rar", "001")]
+    #[case::hex_split_tar("599c1c9e2bdfb5114044bf25152b7eaa.tar", "001")]
+    #[case::hex_tar_gz("599c1c9e2bdfb5114044bf25152b7eaa.tar", "gz")]
+    #[case::mixed_tar_zst("MUGNjK3zi65TtN.tar", "zst")]
+    #[case::bare_part_rar("part01", "rar")]
+    #[case::empty_base_part_rar(".part01", "rar")]
+    fn test_is_obfuscated_multipart_obfuscated_true(#[case] stem: &str, #[case] ext: &str) {
+        assert!(is_obfuscated(stem, Some(ext)));
+    }
+
+    #[rstest]
+    #[case::clear_part_rar("Big Buck Bunny - S01E01.part01", "rar")]
+    #[case::clear_dotted_year_part_rar("Bonjour.1969.part01", "rar")]
+    #[case::clear_par2_vol("Big Buck Bunny - S01E01.mkv.vol00+01", "par2")]
+    #[case::clear_split_7z("Great Distro (2020).7z", "001")]
+    #[case::clear_tar_gz("Great Distro (2020).tar", "gz")]
+    fn test_is_obfuscated_multipart_clear_false(#[case] stem: &str, #[case] ext: &str) {
+        assert!(!is_obfuscated(stem, Some(ext)));
     }
 
     struct ExtensionMatchCase {
