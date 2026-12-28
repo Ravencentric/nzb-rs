@@ -430,14 +430,61 @@ pub(crate) fn is_par2_ext(ext: &str) -> bool {
     ext.eq_ignore_ascii_case("par2")
 }
 
-/// Returns `true` if the file stem appears to be obfuscated, `false` otherwise.
+/// Returns `true` if `(stem, ext)` matches a standard Blu-ray (`BDMV`) or DVD (`VIDEO_TS`)
+/// disc filename whose fixed naming convention would otherwise trip the obfuscation heuristic.
+fn is_standard_disc_file(stem: &str, ext: Option<&str>) -> bool {
+    let Some(ext) = ext else {
+        return false;
+    };
+
+    // Blu-ray BDMV: 5-digit stream/clip/playlist files (`00000.m2ts`, `00000.ssif`,
+    // `00000.clpi`, `00000.mpls`) and top-level `index.bdmv` / `MovieObject.bdmv`.
+    if ext.eq_ignore_ascii_case("m2ts")
+        || ext.eq_ignore_ascii_case("ssif")
+        || ext.eq_ignore_ascii_case("clpi")
+        || ext.eq_ignore_ascii_case("mpls")
+    {
+        return stem.len() == 5 && stem.bytes().all(|b| b.is_ascii_digit());
+    }
+    if ext.eq_ignore_ascii_case("bdmv") {
+        return stem.eq_ignore_ascii_case("index") || stem.eq_ignore_ascii_case("MovieObject");
+    }
+
+    // DVD VIDEO_TS: `VIDEO_TS.{IFO,BUP,VOB}` and `VTS_XX_Y.{IFO,BUP,VOB}`.
+    if ext.eq_ignore_ascii_case("vob") || ext.eq_ignore_ascii_case("ifo") || ext.eq_ignore_ascii_case("bup") {
+        return stem.eq_ignore_ascii_case("VIDEO_TS")
+            || matches!(
+                stem.as_bytes(),
+                [
+                    b'V' | b'v',
+                    b'T' | b't',
+                    b'S' | b's',
+                    b'_',
+                    b'0'..=b'9',
+                    b'0'..=b'9',
+                    b'_',
+                    b'0'..=b'9',
+                ]
+            );
+    }
+
+    false
+}
+
+/// Returns `true` if the file stem (and optional extension) appears to be obfuscated,
+/// `false` otherwise.
 ///
-/// Based on SABnzbd’s [`is_probably_obfuscated`][0]. Unlike the original, this
-/// expects only the file stem (basename without extension) and does not handle
-/// paths or extensions, so passing anything else will yield incorrect results.
+/// Based on SABnzbd’s [`is_probably_obfuscated`][0], with an allowlist for standard
+/// Blu-ray (`BDMV`) and DVD (`VIDEO_TS`) disc filenames (such as `00000.m2ts` and
+/// `VTS_01_1.VOB`). Unlike the original, this expects only the file stem (basename
+/// without extension) and optional extension, and does not handle full paths.
 ///
 /// [0]: <https://github.com/sabnzbd/sabnzbd/blob/d21a1119932896c1f7fea1b804e99c70f05dbd19/sabnzbd/deobfuscate_filenames.py#L103>
-pub(crate) fn is_obfuscated(filestem: &str) -> bool {
+pub(crate) fn is_obfuscated(filestem: &str, ext: Option<&str>) -> bool {
+    if is_standard_disc_file(filestem, ext) {
+        return false;
+    }
+
     // In a lot of cases, we do not care about anything other than ASCII characters.
     // So, we can work on the byte level for minor performance gains.
     let filestem_bytes = filestem.as_bytes();
@@ -1061,8 +1108,10 @@ mod tests {
     #[case::two_upper_ratio_over_quarter("ABcdefghi.mkv")] // 2 upper, 7 lower: 2 * 4 > 7
     #[case::non_ascii_all_caps("ÜÄÖÉÈ.mkv")] // non-ASCII all-caps
     fn test_sabnzbd_is_obfuscated_true(#[case] filename: &str) {
-        let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
-        assert!(is_obfuscated(filestem));
+        let path = Path::new(filename);
+        let filestem = path.file_stem().and_then(|f| f.to_str()).unwrap();
+        let ext = path.extension().and_then(|e| e.to_str());
+        assert!(is_obfuscated(filestem, ext));
     }
 
     #[rstest]
@@ -1087,8 +1136,41 @@ mod tests {
     #[case::upper_lower_ratio_exact_quarter("Abcde.mkv")] // 1 upper, 4 lower: 1 * 4 <= 4
     #[case::two_upper_ratio_exact_quarter("ABcdefghij.mkv")] // 2 upper, 8 lower: 2 * 4 <= 8
     fn test_sabnzbd_is_obfuscated_false(#[case] filename: &str) {
-        let filestem = Path::new(filename).file_stem().and_then(|f| f.to_str()).unwrap();
-        assert!(!is_obfuscated(filestem));
+        let path = Path::new(filename);
+        let filestem = path.file_stem().and_then(|f| f.to_str()).unwrap();
+        let ext = path.extension().and_then(|e| e.to_str());
+        assert!(!is_obfuscated(filestem, ext));
+    }
+
+    #[rstest]
+    #[case::bdmv_m2ts("00000", "m2ts")]
+    #[case::bdmv_m2ts_upper("00800", "M2TS")]
+    #[case::bdmv_ssif("00001", "ssif")]
+    #[case::bdmv_clpi("00000", "clpi")]
+    #[case::bdmv_mpls("00100", "mpls")]
+    #[case::bdmv_index("index", "bdmv")]
+    #[case::bdmv_movie_object("MovieObject", "bdmv")]
+    #[case::dvd_video_ts_vob("VIDEO_TS", "VOB")]
+    #[case::dvd_video_ts_ifo("VIDEO_TS", "IFO")]
+    #[case::dvd_video_ts_bup("VIDEO_TS", "BUP")]
+    #[case::dvd_vts_vob("VTS_01_1", "VOB")]
+    #[case::dvd_vts_ifo_lower("vts_99_0", "ifo")]
+    #[case::dvd_vts_bup("VTS_02_0", "BUP")]
+    fn test_is_obfuscated_standard_disc_files_false(#[case] stem: &str, #[case] ext: &str) {
+        assert!(!is_obfuscated(stem, Some(ext)));
+    }
+
+    #[rstest]
+    #[case::hex_m2ts("599c1c9e2bdfb5114044bf25152b7eaa", "m2ts")]
+    #[case::short_digits_m2ts("0000", "m2ts")]
+    #[case::long_digits_m2ts("000000", "m2ts")]
+    #[case::digits_non_disc_ext("00000", "mkv")]
+    #[case::random_bdmv("a1b2c3", "bdmv")]
+    #[case::random_vob("ab12cd", "vob")]
+    #[case::malformed_vts_short("VTS_1_1", "VOB")]
+    #[case::malformed_vts_long("VTS_01_12", "VOB")]
+    fn test_is_obfuscated_disc_ext_with_non_standard_stem_true(#[case] stem: &str, #[case] ext: &str) {
+        assert!(is_obfuscated(stem, Some(ext)));
     }
 
     struct ExtensionMatchCase {
