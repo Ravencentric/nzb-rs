@@ -33,7 +33,9 @@ impl FileCache {
     }
 }
 
-/// Borrowed view over the file path extracted from a [`File`]'s subject.
+/// Borrowed view over the file path extracted from a [`File`]'s subject,
+/// returned by [`File::path`] (and iterated by [`Nzb::paths`](crate::Nzb::paths),
+/// [`Files::paths`](crate::Files::paths), and [`Par2::paths`](crate::Par2::paths)).
 ///
 /// Guaranteed to end in a valid, non-empty file name component. Both `/` and `\`
 /// are treated as path separators identically on all platforms.

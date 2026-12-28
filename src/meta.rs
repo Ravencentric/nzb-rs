@@ -83,7 +83,10 @@ impl<'de> serde::Deserialize<'de> for Meta {
     }
 }
 
-/// Builder for constructing a [`Meta`] instance.
+/// Builder for constructing a [`Meta`] instance, created by [`Meta::builder`].
+///
+/// This type has no standalone constructor or [`Default`] implementation; use
+/// [`Meta::builder`] to create one.
 ///
 /// Whitespace-only keys and values are ignored. Standard metadata keys
 /// (`title`, `category`, `password`, `tag`) must use their dedicated setter
