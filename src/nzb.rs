@@ -923,6 +923,14 @@ mod tests {
         TestFile::new(r#""Big Buck Bunny - S01E01.mkv""#).size(0),
         TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
     ])]
+    #[case::obfuscated_multipart_rar(vec![
+        TestFile::new(r#"[1/2] - "599c1c9e2bdfb5114044bf25152b7eaa.part01.rar""#).size(50_000_000),
+        TestFile::new(r#"[2/2] - "599c1c9e2bdfb5114044bf25152b7eaa.part02.rar""#).size(50_000_000),
+    ])]
+    #[case::obfuscated_split_7z(vec![
+        TestFile::new(r#"[1/2] - "MUGNjK3zi65TtN.7z.001""#).size(50_000_000),
+        TestFile::new(r#"[2/2] - "MUGNjK3zi65TtN.7z.002""#).size(50_000_000),
+    ])]
     fn test_files_is_obfuscated_true(#[case] files: Vec<TestFile>) {
         assert!(nzb(files).files().is_obfuscated());
     }
@@ -955,6 +963,10 @@ mod tests {
         TestFile::new(r#"[1/3] - "VIDEO_TS/VIDEO_TS.IFO""#).size(12_288),
         TestFile::new(r#"[2/3] - "VIDEO_TS/VTS_01_0.IFO""#).size(65_536),
         TestFile::new(r#"[3/3] - "VIDEO_TS/VTS_01_1.VOB""#).size(1_073_709_056),
+    ])]
+    #[case::clean_multipart_rar(vec![
+        TestFile::new(r#"[1/2] - "Big Buck Bunny - S01E01.part01.rar""#).size(50_000_000),
+        TestFile::new(r#"[2/2] - "Big Buck Bunny - S01E01.part02.rar""#).size(50_000_000),
     ])]
     fn test_files_is_obfuscated_false(#[case] files: Vec<TestFile>) {
         assert!(!nzb(files).files().is_obfuscated());
