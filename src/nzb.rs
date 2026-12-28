@@ -360,11 +360,9 @@ impl<'a> Files<'a> {
         if ext.is_empty() {
             return false;
         }
-        self.0.iter().any(|f| {
-            f.path()
-                .and_then(|p| p.extension())
-                .is_some_and(|file_ext| file_ext.eq_ignore_ascii_case(ext))
-        })
+        self.paths()
+            .filter_map(|p| p.extension())
+            .any(|file_ext| file_ext.eq_ignore_ascii_case(ext))
     }
 
     /// Returns [`true`] if files matching `predicate` make up at least 50% of the
@@ -547,11 +545,13 @@ impl<'a> Par2<'a> {
     #[inline]
     #[must_use]
     pub fn percentage(&self) -> f64 {
-        let total = self.0.size();
-        if total == 0 {
+        let par2 = self.size();
+        if par2 == 0 {
             return 0.0;
         }
-        (self.size() as f64 / total as f64) * 100.0
+        let par2 = par2 as f64;
+        let total = par2 + self.0.files().size() as f64;
+        (par2 / total) * 100.0
     }
 
     /// Iterator over extracted [`FilePath`](crate::FilePath) values across the `.par2` files.
