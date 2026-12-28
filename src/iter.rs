@@ -5,28 +5,30 @@ use std::iter::FusedIterator;
 use std::range::RangeInclusive;
 use std::{slice, vec};
 
-use crate::file::File;
+use crate::file::{File, FilePath};
 use crate::segment::Segment;
 
-/// Iterator over file names, created by [`Nzb::names`](crate::Nzb::names),
-/// [`Files::names`](crate::Files::names), and [`Par2::names`](crate::Par2::names).
+/// Iterator over extracted [`FilePath`] values, created by [`Nzb::paths`](crate::Nzb::paths),
+/// [`Files::paths`](crate::Files::paths), and [`Par2::paths`](crate::Par2::paths).
+///
+/// Entries whose subject does not contain an extractable file path are skipped.
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct NamesIter<'a>(slice::Iter<'a, File>);
+pub struct PathsIter<'a>(slice::Iter<'a, File>);
 
-impl<'a> NamesIter<'a> {
+impl<'a> PathsIter<'a> {
     #[inline]
     pub(crate) fn new(files: &'a [File]) -> Self {
         Self(files.iter())
     }
 }
 
-impl<'a> Iterator for NamesIter<'a> {
-    type Item = &'a str;
+impl<'a> Iterator for PathsIter<'a> {
+    type Item = FilePath<'a>;
 
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.0.find_map(|file| file.path().map(|path| path.name()))
+        self.0.find_map(File::path)
     }
 
     #[inline]
@@ -35,17 +37,14 @@ impl<'a> Iterator for NamesIter<'a> {
     }
 }
 
-impl DoubleEndedIterator for NamesIter<'_> {
+impl DoubleEndedIterator for PathsIter<'_> {
     #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
-        self.0
-            .by_ref()
-            .rev()
-            .find_map(|file| file.path().map(|path| path.name()))
+        self.0.by_ref().rev().find_map(File::path)
     }
 }
 
-impl FusedIterator for NamesIter<'_> {}
+impl FusedIterator for PathsIter<'_> {}
 
 /// Iterator over unique posters in sorted order, created by [`Nzb::posters`](crate::Nzb::posters),
 /// [`Files::posters`](crate::Files::posters), and [`Par2::posters`](crate::Par2::posters).
@@ -258,22 +257,25 @@ mod tests {
     use crate::{Meta, Segments};
 
     #[test]
-    fn test_names_double_ended_clone_and_fused() {
+    fn test_paths_double_ended_clone_and_fused() {
         let nzb = nzb([
-            TestFile::new(r#"[1/4] - "a.mkv""#),
+            TestFile::new(r#"[1/4] - "BDMV/STREAM/00000.m2ts""#),
             TestFile::new("[2/4] - no filename here"),
             TestFile::new(r#"[3/4] - "b.mkv""#),
             TestFile::new(r#"[4/4] - "c.mkv""#),
         ]);
 
-        let mut names = nzb.names();
-        let cloned = names.clone();
-        assert_eq!(names.next(), Some("a.mkv"));
-        assert_eq!(names.next_back(), Some("c.mkv"));
-        assert_eq!(names.next_back(), Some("b.mkv"));
-        assert_eq!(names.next(), None);
-        assert_eq!(names.next(), None);
-        assert_eq!(cloned.collect::<Vec<_>>(), ["a.mkv", "b.mkv", "c.mkv"]);
+        let mut paths = nzb.paths();
+        let cloned = paths.clone();
+        let first = paths.next().unwrap();
+        assert_eq!(first, "BDMV/STREAM/00000.m2ts");
+        assert_eq!(first.parent(), Some("BDMV/STREAM"));
+        assert_eq!(first.name(), "00000.m2ts");
+        assert_eq!(paths.next_back().unwrap(), "c.mkv");
+        assert_eq!(paths.next_back().unwrap(), "b.mkv");
+        assert_eq!(paths.next(), None);
+        assert_eq!(paths.next(), None);
+        assert_eq!(cloned.collect::<Vec<_>>(), ["BDMV/STREAM/00000.m2ts", "b.mkv", "c.mkv"]);
     }
 
     #[test]
