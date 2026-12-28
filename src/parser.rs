@@ -1,8 +1,7 @@
-use jiff::Timestamp;
 use roxmltree::Document;
 
 use crate::errors::{FileAttributeKind, FileError, NzbParseError};
-use crate::{File, Segment};
+use crate::{File, Segment, Timestamp};
 
 /// Parse all `<file>` elements from an NZB Document.
 ///
@@ -34,9 +33,8 @@ pub(crate) fn parse_files(nzb: &Document<'_>) -> Result<Vec<File>, NzbParseError
 
         let posted_at = node
             .attribute("date") // Unix timestamp in seconds
-            .and_then(|d| d.trim().parse::<i64>().ok())
-            .filter(|&d| d >= 0)
-            .and_then(|d| Timestamp::from_second(d).ok())
+            .and_then(|d| d.trim().parse::<u64>().ok())
+            .and_then(|d| Timestamp::from_secs(d).ok())
             .ok_or(NzbParseError::InvalidFileAttribute {
                 kind: FileAttributeKind::Date,
                 index,
@@ -272,17 +270,26 @@ mod tests {
                         <segment bytes="50" number="1">id2@example</segment>
                     </segments>
                 </file>
+                <file poster="poster" date="253402300799" subject="&quot;max.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="50" number="1">id3@example</segment>
+                    </segments>
+                </file>
             </nzb>
             "#,
         )
         .unwrap();
 
-        assert_eq!(files[0].posted_at(), Timestamp::from_second(1_071_674_882).unwrap());
+        assert_eq!(files[0].posted_at(), Timestamp::from_secs(1_071_674_882).unwrap());
         assert_eq!(
             files[0].segments().as_slice(),
             [Segment::new(1, 100, "id1@example").unwrap()]
         );
-        assert_eq!(files[1].posted_at(), Timestamp::UNIX_EPOCH);
+        assert_eq!(files[1].posted_at(), Timestamp::MIN);
+        assert_eq!(files[2].posted_at(), Timestamp::MAX);
     }
 
     #[test]

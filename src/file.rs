@@ -3,11 +3,10 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
 
-use jiff::Timestamp;
-
 use crate::errors::FileError;
 use crate::segment::{Segment, Segments};
 use crate::subject;
+use crate::timestamp::Timestamp;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FileCache {

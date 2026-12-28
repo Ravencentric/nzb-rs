@@ -1,11 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jiff::Timestamp;
+use crate::{File, Meta, Nzb, Segment, Timestamp};
 
-use crate::{File, Meta, Nzb, Segment};
-
-pub(crate) const TIMESTAMP: Timestamp = Timestamp::constant(1_706_440_708, 0);
+pub(crate) const TIMESTAMP: Timestamp = match Timestamp::from_secs(1_706_440_708) {
+    Ok(ts) => ts,
+    Err(_) => panic!("valid test timestamp"),
+};
 
 pub(crate) fn segments(numbers: impl IntoIterator<Item = u32>) -> Vec<Segment> {
     numbers

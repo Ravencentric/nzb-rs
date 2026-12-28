@@ -4,6 +4,28 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::str::Utf8Error;
 
+/// Represents errors that can occur when constructing or parsing a [`Timestamp`](crate::Timestamp).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TimestampError {
+    /// Indicates that the timestamp is outside the representable range
+    /// (`1970-01-01T00:00:00Z` through `9999-12-31T23:59:59Z`).
+    OutOfRange,
+
+    /// Indicates that the input is not a valid whole-second UTC RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
+    InvalidFormat,
+}
+
+impl fmt::Display for TimestampError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OutOfRange => f.write_str("timestamp is out of range"),
+            Self::InvalidFormat => f.write_str("invalid RFC 3339 timestamp"),
+        }
+    }
+}
+
+impl Error for TimestampError {}
+
 /// Represents errors that can occur when constructing a [`Segment`](crate::Segment).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SegmentError {
@@ -424,6 +446,8 @@ mod tests {
     fn test_error_display_conventions() {
         let path = PathBuf::from("test.nzb");
         let errors: Vec<Box<dyn Error>> = vec![
+            Box::new(TimestampError::OutOfRange),
+            Box::new(TimestampError::InvalidFormat),
             Box::new(SegmentError::ZeroNumber),
             Box::new(SegmentError::EmptyMessageId),
             Box::new(FileError::MissingGroups),
