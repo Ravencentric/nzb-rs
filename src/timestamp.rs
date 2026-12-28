@@ -335,8 +335,13 @@ mod tests {
 
     #[rstest]
     #[case::epoch("1970-01-01T00:00:00Z", 0)]
+    #[case::end_of_epoch_day("1970-01-01T23:59:59Z", 86_399)]
+    #[case::second_day("1970-01-02T00:00:00Z", 86_400)]
+    #[case::single_digit_padded("2024-01-02T03:04:05Z", 1_704_164_645)]
     #[case::utc("2024-01-28T11:18:28Z", 1_706_440_708)]
     #[case::lowercase_t_and_z("2024-01-28t11:18:28z", 1_706_440_708)]
+    #[case::mixed_case_upper_t_lower_z("2024-01-28T11:18:28z", 1_706_440_708)]
+    #[case::mixed_case_lower_t_upper_z("2024-01-28t11:18:28Z", 1_706_440_708)]
     #[case::leap_day_2000("2000-02-29T00:00:00Z", 951_782_400)]
     #[case::leap_day_2024("2024-02-29T23:59:59Z", 1_709_251_199)]
     #[case::max("9999-12-31T23:59:59Z", 253_402_300_799)]
@@ -350,23 +355,32 @@ mod tests {
     #[case::empty("", TimestampError::InvalidFormat)]
     #[case::garbage("not-a-timestamp", TimestampError::InvalidFormat)]
     #[case::date_only("2024-01-28", TimestampError::InvalidFormat)]
+    #[case::leading_whitespace(" 2024-01-28T11:18:28Z", TimestampError::InvalidFormat)]
+    #[case::trailing_whitespace("2024-01-28T11:18:28Z ", TimestampError::InvalidFormat)]
     #[case::space_separator("2024-01-28 11:18:28Z", TimestampError::InvalidFormat)]
+    #[case::wrong_date_sep("2024/01/28T11:18:28Z", TimestampError::InvalidFormat)]
+    #[case::wrong_time_sep("2024-01-28T11-18-28Z", TimestampError::InvalidFormat)]
+    #[case::wrong_tz_suffix("2024-01-28T11:18:28Q", TimestampError::InvalidFormat)]
     #[case::numeric_offset("2024-01-28T16:48:28+05:30", TimestampError::InvalidFormat)]
     #[case::subseconds("2024-01-28T11:18:28.5Z", TimestampError::InvalidFormat)]
     #[case::zero_subseconds("2024-01-28T11:18:28.000Z", TimestampError::InvalidFormat)]
     #[case::trailing_chars("2024-01-28T11:18:28Z!", TimestampError::InvalidFormat)]
+    #[case::multibyte_20_bytes("éééééééééé", TimestampError::InvalidFormat)]
     #[case::non_digit_year("202a-01-28T11:18:28Z", TimestampError::InvalidFormat)]
     #[case::month_zero("2024-00-28T11:18:28Z", TimestampError::InvalidFormat)]
     #[case::month_thirteen("2024-13-28T11:18:28Z", TimestampError::InvalidFormat)]
     #[case::day_zero("2024-01-00T11:18:28Z", TimestampError::InvalidFormat)]
+    #[case::day_32("2024-01-32T00:00:00Z", TimestampError::InvalidFormat)]
     #[case::day_overflow("2024-04-31T11:18:28Z", TimestampError::InvalidFormat)]
     #[case::non_leap_feb_29("2023-02-29T00:00:00Z", TimestampError::InvalidFormat)]
     #[case::century_non_leap_feb_29("2100-02-29T00:00:00Z", TimestampError::InvalidFormat)]
+    #[case::pre_epoch_invalid_date("1969-02-29T00:00:00Z", TimestampError::InvalidFormat)]
     #[case::hour_24("2024-01-28T24:00:00Z", TimestampError::InvalidFormat)]
     #[case::minute_60("2024-01-28T11:60:00Z", TimestampError::InvalidFormat)]
     #[case::second_60("2024-01-28T11:18:60Z", TimestampError::InvalidFormat)]
     #[case::pre_epoch("1969-12-31T23:59:59Z", TimestampError::OutOfRange)]
     #[case::year_zero("0000-01-01T00:00:00Z", TimestampError::OutOfRange)]
+    #[case::year_zero_leap_day("0000-02-29T00:00:00Z", TimestampError::OutOfRange)]
     fn test_from_str_invalid(#[case] input: &str, #[case] expected: TimestampError) {
         assert_eq!(input.parse::<Timestamp>(), Err(expected));
     }
@@ -430,6 +444,9 @@ mod tests {
 
     #[test]
     fn test_system_time_roundtrip_and_truncation() {
+        assert_eq!(SystemTime::try_from(Timestamp::MIN), Ok(SystemTime::UNIX_EPOCH));
+        assert_eq!(Timestamp::try_from(SystemTime::UNIX_EPOCH), Ok(Timestamp::MIN));
+
         let ts = Timestamp::from_secs(1_706_440_708).unwrap();
         let sys = SystemTime::try_from(ts).unwrap();
         assert_eq!(sys, SystemTime::UNIX_EPOCH + Duration::from_secs(1_706_440_708));
@@ -439,18 +456,37 @@ mod tests {
         let with_nanos = sys + Duration::from_millis(999);
         assert_eq!(Timestamp::try_from(with_nanos), Ok(ts));
 
+        if let Ok(max_sys) = SystemTime::try_from(Timestamp::MAX) {
+            assert_eq!(Timestamp::try_from(max_sys), Ok(Timestamp::MAX));
+        }
+
         if let Some(pre_epoch) = SystemTime::UNIX_EPOCH.checked_sub(Duration::from_secs(1)) {
             assert_eq!(Timestamp::try_from(pre_epoch), Err(TimestampError::OutOfRange));
+        }
+
+        if let Some(above_max) = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(Timestamp::MAX.as_secs() + 1)) {
+            assert_eq!(Timestamp::try_from(above_max), Err(TimestampError::OutOfRange));
         }
     }
 
     #[cfg(feature = "serde")]
     #[test]
     fn test_serde_roundtrip_and_validation() {
-        let ts = Timestamp::from_secs(1_706_440_708).unwrap();
-        let json = serde_json::to_string(&ts).unwrap();
-        assert_eq!(json, r#""2024-01-28T11:18:28Z""#);
-        assert_eq!(serde_json::from_str::<Timestamp>(&json).unwrap(), ts);
+        for (ts, expected) in [
+            (Timestamp::MIN, r#""1970-01-01T00:00:00Z""#),
+            (
+                Timestamp::from_secs(1_706_440_708).unwrap(),
+                r#""2024-01-28T11:18:28Z""#,
+            ),
+            (Timestamp::MAX, r#""9999-12-31T23:59:59Z""#),
+        ] {
+            let json = serde_json::to_string(&ts).unwrap();
+            assert_eq!(json, expected);
+            assert_eq!(serde_json::from_str::<Timestamp>(&json).unwrap(), ts);
+            assert_eq!(serde_json::from_reader::<_, Timestamp>(json.as_bytes()).unwrap(), ts);
+            let value = serde_json::to_value(ts).unwrap();
+            assert_eq!(serde_json::from_value::<Timestamp>(value).unwrap(), ts);
+        }
 
         assert!(serde_json::from_str::<Timestamp>(r#""1969-12-31T23:59:59Z""#).is_err());
         assert!(serde_json::from_str::<Timestamp>(r#""2024-01-28T16:48:28+05:30""#).is_err());

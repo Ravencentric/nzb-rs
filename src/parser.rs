@@ -270,6 +270,14 @@ mod tests {
                         <segment bytes="50" number="1">id2@example</segment>
                     </segments>
                 </file>
+                <file poster="poster" date="253402300799" subject="&quot;max.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="50" number="1">id3@example</segment>
+                    </segments>
+                </file>
             </nzb>
             "#,
         )
@@ -281,6 +289,7 @@ mod tests {
             [Segment::new(1, 100, "id1@example").unwrap()]
         );
         assert_eq!(files[1].posted_at(), Timestamp::MIN);
+        assert_eq!(files[2].posted_at(), Timestamp::MAX);
     }
 
     #[test]
