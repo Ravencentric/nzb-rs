@@ -493,46 +493,48 @@ fn strip_compound_suffix<'a>(stem: &'a str, ext: Option<&str>) -> &'a str {
     let Some(ext) = ext else {
         return stem;
     };
-    let Some((base, suffix)) = stem.rsplit_once('.') else {
-        return stem;
-    };
-    if base.is_empty() {
-        return stem;
-    }
 
     // `<base>.part01.rar`
-    if ext.eq_ignore_ascii_case("rar")
-        && suffix.len() > 4
-        && suffix.as_bytes()[..4].eq_ignore_ascii_case(b"part")
-        && suffix.as_bytes()[4..].iter().all(u8::is_ascii_digit)
-    {
-        return base;
-    }
-
-    // `<base>.vol01+02.par2` / `<base>.vol01-03.par2`
-    if ext.eq_ignore_ascii_case("par2") && is_par2_vol_suffix(suffix) {
-        return base;
-    }
-
-    // `<base>.7z.001`, `<base>.zip.001`, `<base>.rar.001`, `<base>.tar.001`
-    if !ext.is_empty()
-        && ext.bytes().all(|b| b.is_ascii_digit())
-        && (suffix.eq_ignore_ascii_case("7z")
-            || suffix.eq_ignore_ascii_case("zip")
-            || suffix.eq_ignore_ascii_case("rar")
-            || suffix.eq_ignore_ascii_case("tar"))
-    {
-        return base;
-    }
-
-    // `<base>.tar.gz`, `<base>.tar.bz2`, `<base>.tar.xz`, `<base>.tar.zst`
-    if (ext.eq_ignore_ascii_case("gz")
+    if ext.eq_ignore_ascii_case("rar") {
+        if let Some((base, suffix)) = stem.rsplit_once('.')
+            && !base.is_empty()
+            && suffix.len() > 4
+            && suffix.as_bytes()[..4].eq_ignore_ascii_case(b"part")
+            && suffix.as_bytes()[4..].iter().all(u8::is_ascii_digit)
+        {
+            return base;
+        }
+    } else if ext.eq_ignore_ascii_case("par2") {
+        // `<base>.vol01+02.par2` / `<base>.vol01-03.par2`
+        if let Some((base, suffix)) = stem.rsplit_once('.')
+            && !base.is_empty()
+            && is_par2_vol_suffix(suffix)
+        {
+            return base;
+        }
+    } else if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_digit()) {
+        // `<base>.7z.001`, `<base>.zip.001`, `<base>.rar.001`, `<base>.tar.001`
+        if let Some((base, suffix)) = stem.rsplit_once('.')
+            && !base.is_empty()
+            && (suffix.eq_ignore_ascii_case("7z")
+                || suffix.eq_ignore_ascii_case("zip")
+                || suffix.eq_ignore_ascii_case("rar")
+                || suffix.eq_ignore_ascii_case("tar"))
+        {
+            return base;
+        }
+    } else if ext.eq_ignore_ascii_case("gz")
         || ext.eq_ignore_ascii_case("bz2")
         || ext.eq_ignore_ascii_case("xz")
-        || ext.eq_ignore_ascii_case("zst"))
-        && suffix.eq_ignore_ascii_case("tar")
+        || ext.eq_ignore_ascii_case("zst")
     {
-        return base;
+        // `<base>.tar.gz`, `<base>.tar.bz2`, `<base>.tar.xz`, `<base>.tar.zst`
+        if let Some((base, suffix)) = stem.rsplit_once('.')
+            && !base.is_empty()
+            && suffix.eq_ignore_ascii_case("tar")
+        {
+            return base;
+        }
     }
 
     stem
