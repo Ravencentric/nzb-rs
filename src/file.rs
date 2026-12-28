@@ -443,7 +443,8 @@ impl File {
     #[inline]
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {
-        self.path().is_none_or(|path| subject::is_obfuscated(path.stem()))
+        self.path()
+            .is_none_or(|path| subject::is_obfuscated(path.stem(), path.extension()))
     }
 }
 

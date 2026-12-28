@@ -946,6 +946,16 @@ mod tests {
         TestFile::new(r#""Big Buck Bunny - S01E02.mkv""#).size(0),
         TestFile::new(r#""a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6.bin""#).size(0),
     ])]
+    #[case::bdmv_disc(vec![
+        TestFile::new(r#"[1/3] - "BDMV/index.bdmv""#).size(280),
+        TestFile::new(r#"[2/3] - "BDMV/PLAYLIST/00000.mpls""#).size(1_024),
+        TestFile::new(r#"[3/3] - "BDMV/STREAM/00000.m2ts""#).size(40_000_000),
+    ])]
+    #[case::dvd_disc(vec![
+        TestFile::new(r#"[1/3] - "VIDEO_TS/VIDEO_TS.IFO""#).size(12_288),
+        TestFile::new(r#"[2/3] - "VIDEO_TS/VTS_01_0.IFO""#).size(65_536),
+        TestFile::new(r#"[3/3] - "VIDEO_TS/VTS_01_1.VOB""#).size(1_073_709_056),
+    ])]
     fn test_files_is_obfuscated_false(#[case] files: Vec<TestFile>) {
         assert!(!nzb(files).files().is_obfuscated());
     }
