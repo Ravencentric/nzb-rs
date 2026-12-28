@@ -432,11 +432,7 @@ pub(crate) fn is_par2_ext(ext: &str) -> bool {
 
 /// Returns `true` if `(stem, ext)` matches a standard Blu-ray (`BDMV`) or DVD (`VIDEO_TS`)
 /// disc filename whose fixed naming convention would otherwise trip the obfuscation heuristic.
-fn is_standard_disc_file(stem: &str, ext: Option<&str>) -> bool {
-    let Some(ext) = ext else {
-        return false;
-    };
-
+fn is_standard_disc_file(stem: &str, ext: &str) -> bool {
     // Blu-ray BDMV: 5-digit stream/clip/playlist files (`00000.m2ts`, `00000.ssif`,
     // `00000.clpi`, `00000.mpls`) and top-level `index.bdmv` / `MovieObject.bdmv`.
     if ext.eq_ignore_ascii_case("m2ts")
@@ -489,10 +485,8 @@ fn is_par2_vol_suffix(s: &str) -> bool {
 /// before running the obfuscation heuristic (for example,
 /// `599c1c9e2bdfb5114044bf25152b7eaa.part01` with extension `rar` becomes
 /// `599c1c9e2bdfb5114044bf25152b7eaa`).
-fn strip_compound_suffix<'a>(stem: &'a str, ext: Option<&str>) -> &'a str {
-    let Some(ext) = ext else {
-        return stem;
-    };
+fn strip_compound_suffix<'a>(stem: &'a str, ext: &str) -> &'a str {
+    debug_assert!(!ext.is_empty());
 
     // `<base>.part01.rar`
     if ext.eq_ignore_ascii_case("rar") {
@@ -512,7 +506,7 @@ fn strip_compound_suffix<'a>(stem: &'a str, ext: Option<&str>) -> &'a str {
         {
             return base;
         }
-    } else if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_digit()) {
+    } else if ext.bytes().all(|b| b.is_ascii_digit()) {
         // `<base>.7z.001`, `<base>.zip.001`, `<base>.rar.001`, `<base>.tar.001`
         if let Some((base, suffix)) = stem.rsplit_once('.')
             && !base.is_empty()
@@ -550,12 +544,13 @@ fn strip_compound_suffix<'a>(stem: &'a str, ext: Option<&str>) -> &'a str {
 /// (basename without extension) and optional extension, and does not handle full paths.
 ///
 /// [0]: <https://github.com/sabnzbd/sabnzbd/blob/d21a1119932896c1f7fea1b804e99c70f05dbd19/sabnzbd/deobfuscate_filenames.py#L103>
-pub(crate) fn is_obfuscated(filestem: &str, ext: Option<&str>) -> bool {
-    if is_standard_disc_file(filestem, ext) {
-        return false;
+pub(crate) fn is_obfuscated(mut filestem: &str, ext: Option<&str>) -> bool {
+    if let Some(ext) = ext.filter(|e| !e.is_empty()) {
+        if is_standard_disc_file(filestem, ext) {
+            return false;
+        }
+        filestem = strip_compound_suffix(filestem, ext);
     }
-
-    let filestem = strip_compound_suffix(filestem, ext);
 
     // In a lot of cases, we do not care about anything other than ASCII characters.
     // So, we can work on the byte level for minor performance gains.
