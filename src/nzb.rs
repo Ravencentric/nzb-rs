@@ -262,7 +262,8 @@ impl Nzb {
     }
 }
 
-/// Borrowed view over the non-empty, sorted non-`.par2` content files of an [`Nzb`].
+/// Borrowed view over the non-empty, sorted non-`.par2` content files of an [`Nzb`],
+/// returned by [`Nzb::files`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -479,7 +480,8 @@ impl<'a> IntoIterator for &Files<'a> {
     }
 }
 
-/// Borrowed view over the sorted `.par2` repair files of an [`Nzb`].
+/// Borrowed view over the sorted `.par2` repair files of an [`Nzb`],
+/// returned by [`Nzb::par2`].
 #[derive(Copy, Clone)]
 pub struct Par2<'a>(&'a Nzb);
 

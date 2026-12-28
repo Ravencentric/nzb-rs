@@ -88,7 +88,8 @@ impl Segment {
     }
 }
 
-/// Borrowed view over the missing segment numbers of a [`File`](crate::File).
+/// Borrowed view over the missing segment numbers of a [`File`](crate::File),
+/// returned by [`Segments::gaps`].
 #[derive(Copy, Clone)]
 pub struct Gaps<'a>(&'a [Segment]);
 
@@ -215,7 +216,8 @@ impl<'a> IntoIterator for &Gaps<'a> {
     }
 }
 
-/// Borrowed view over the non-empty, sequence-ordered segments of a [`File`](crate::File).
+/// Borrowed view over the non-empty, sequence-ordered segments of a [`File`](crate::File),
+/// returned by [`File::segments`](crate::File::segments).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
