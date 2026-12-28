@@ -326,6 +326,7 @@ impl<'a> IntoIterator for &Segments<'a> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use rstest::rstest;
 
     use super::*;
@@ -509,5 +510,75 @@ mod tests {
         }"#;
         let seg: Segment = serde_json::from_str(padded).unwrap();
         assert_eq!(seg, Segment::new(2, 100, "id@example").unwrap());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+        /// Verifies gap range ordering, non-adjacency, bounds, total count, and
+        /// disjointness across sparse, dense, duplicate, and `u32::MAX` segment numbers.
+        #[test]
+        fn test_gaps_invariants_general(
+            mut nums in prop::collection::vec(
+                prop_oneof![
+                    1u32..=200,
+                    1u32..=u32::MAX,
+                    Just(1u32),
+                    Just(u32::MAX - 1),
+                    Just(u32::MAX),
+                ],
+                1..=64,
+            )
+        ) {
+            nums.sort_unstable();
+            nums.dedup();
+
+            let segs = segments(nums.iter().copied());
+            let view = Segments::new(&segs);
+            let gaps = view.gaps();
+            let ranges: Vec<RangeInclusive<u32>> = gaps.iter().collect();
+
+            prop_assert_eq!(gaps.is_empty(), gaps.total() == 0);
+            prop_assert_eq!(gaps.is_empty(), ranges.is_empty());
+            prop_assert_eq!(gaps.to_string().is_empty(), gaps.is_empty());
+
+            for r in &ranges {
+                prop_assert!(r.start >= 1);
+                prop_assert!(r.start <= r.last);
+                prop_assert!(r.last < view.last().number());
+            }
+
+            // Consecutive gap ranges must have at least one present segment between them.
+            for pair in ranges.windows(2) {
+                prop_assert!(u64::from(pair[0].last) + 1 < u64::from(pair[1].start));
+            }
+
+            let sum: u64 = ranges.iter().map(|r| u64::from(r.last - r.start) + 1).sum();
+            prop_assert_eq!(sum, u64::from(gaps.total()));
+
+            for &n in &nums {
+                prop_assert!(ranges.iter().all(|r| !(r.start..=r.last).contains(&n)));
+            }
+        }
+
+        /// Exhaustively checks over a small domain that present segments and reported
+        /// gap ranges form an exact partition of `1..=last.number()`.
+        #[test]
+        fn test_gaps_exact_partition_small_domain(
+            mut nums in prop::collection::vec(1u32..=128, 1..=32)
+        ) {
+            nums.sort_unstable();
+            nums.dedup();
+
+            let segs = segments(nums.iter().copied());
+            let view = Segments::new(&segs);
+            let ranges: Vec<RangeInclusive<u32>> = view.gaps().iter().collect();
+
+            for n in 1..=view.last().number() {
+                let in_segments = nums.binary_search(&n).is_ok();
+                let in_gaps = ranges.iter().any(|r| (r.start..=r.last).contains(&n));
+                prop_assert!(in_segments ^ in_gaps, "number {n}: in_segments={in_segments}, in_gaps={in_gaps}");
+            }
+        }
     }
 }

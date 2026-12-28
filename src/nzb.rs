@@ -663,12 +663,15 @@ impl<'a> IntoIterator for &Par2<'a> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use rstest::rstest;
 
     use super::*;
+    use crate::segment::Segment;
     #[cfg(feature = "gzip")]
     use crate::testing::gzip;
     use crate::testing::{Fixture, TestFile, nzb};
+    use crate::timestamp::Timestamp;
 
     #[test]
     fn test_primary_picks_first_largest_on_size_tie() {
@@ -983,5 +986,111 @@ mod tests {
             parse_with_limit(&xml, too_small).unwrap_err(),
             NzbParseError::SizeLimitExceeded { limit: too_small }
         );
+    }
+
+    /// Exact `u128` oracle for `Files::has_majority` (falls back to file count when total size is 0).
+    fn expected_majority(files: Files<'_>, pred: impl Fn(&File) -> bool) -> bool {
+        let total: u128 = files.iter().map(|f| u128::from(f.size())).sum();
+        if total == 0 {
+            let matched = files.iter().filter(|f| pred(f)).count();
+            let unmatched = files.len() - matched;
+            return matched >= unmatched;
+        }
+
+        let mut matched: u128 = 0;
+        let mut unmatched: u128 = 0;
+        for file in files {
+            let size = u128::from(file.size());
+            if pred(file) {
+                matched += size;
+            } else {
+                unmatched += size;
+            }
+        }
+        matched >= unmatched
+    }
+
+    /// Generates valid `File` entries spanning clean, RAR, obfuscated, disc,
+    /// extensionless, and `.par2` subjects with zero, normal, and `u32::MAX` sizes.
+    fn arbitrary_nzb_file() -> impl Strategy<Value = File> {
+        const SUBJECTS: &[&str] = &[
+            r#"[1/4] - "Big Buck Bunny - S01E01.mkv" yEnc (1/1) 100"#,
+            r#"[1/4] - "Big Buck Bunny.rar" yEnc (1/1) 100"#,
+            r#"[2/4] - "Big Buck Bunny.r00" yEnc (1/1) 100"#,
+            r#"[3/4] - "Big Buck Bunny.part01.rar" yEnc (1/1) 100"#,
+            r#"[1/4] - "599c1c9e2bdfb5114044bf25152b7eaa.bin" yEnc (1/1) 100"#,
+            r#"[2/4] - "599c1c9e2bdfb5114044bf25152b7eaa.part01.rar" yEnc (1/1) 100"#,
+            r#"[1/4] - "BDMV/STREAM/00000.m2ts" yEnc (1/1) 100"#,
+            "no extractable filename here",
+            r#"[4/4] - "Big Buck Bunny.par2" yEnc (1/1) 100"#,
+            r#"[5/5] - "Big Buck Bunny.vol00+01.par2" yEnc (1/1) 100"#,
+        ];
+
+        (
+            prop::sample::select(SUBJECTS),
+            prop_oneof![Just(0u32), 1u32..=10_000, Just(u32::MAX)],
+        )
+            .prop_map(|(subject, size)| {
+                let seg = Segment::new(1, size, "id@example").unwrap();
+                File::new("poster", Timestamp::MIN, subject, ["alt.binaries.test"], [seg]).unwrap()
+            })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// Verifies `Nzb` partitioning, sort order, size totals, PAR2 percentage bounds,
+        /// majority predicates (against a `u128` oracle), and serde roundtrip fidelity.
+        #[test]
+        fn test_nzb_partition_size_and_majority_invariants(
+            files in prop::collection::vec(arbitrary_nzb_file(), 1..=16)
+        ) {
+            let all_par2 = files.iter().all(File::is_par2);
+
+            match Nzb::new(Meta::new(), files) {
+                Err(NzbError::OnlyPar2Files) => {
+                    prop_assert!(all_par2);
+                }
+                Err(other) => {
+                    prop_assert!(false, "unexpected error: {other:?}");
+                }
+                Ok(nzb) => {
+                    prop_assert!(!all_par2);
+                    prop_assert_eq!(nzb.entries().len(), nzb.files().len() + nzb.par2().len());
+                    prop_assert!(nzb.files().iter().all(|f| !f.is_par2()));
+                    prop_assert!(nzb.files().as_slice().is_sorted());
+                    prop_assert!(nzb.par2().iter().all(File::is_par2));
+                    prop_assert!(nzb.par2().as_slice().is_sorted());
+                    prop_assert_eq!(nzb.size(), nzb.files().size().saturating_add(nzb.par2().size()));
+
+                    let pct = nzb.par2().percentage();
+                    prop_assert!(!pct.is_nan());
+                    prop_assert!((0.0..=100.0).contains(&pct));
+                    prop_assert_eq!(nzb.par2().size() == 0, pct == 0.0);
+
+                    let max_file_size = nzb.files().iter().map(File::size).max().unwrap();
+                    prop_assert_eq!(nzb.files().primary().size(), max_file_size);
+
+                    prop_assert_eq!(nzb.files().is_rar(), expected_majority(nzb.files(), File::is_rar));
+                    prop_assert_eq!(
+                        nzb.files().is_obfuscated(),
+                        expected_majority(nzb.files(), File::is_obfuscated)
+                    );
+
+                    #[cfg(feature = "serde")]
+                    {
+                        let json = serde_json::to_string(&nzb).unwrap();
+                        let roundtripped: Nzb = serde_json::from_str(&json).unwrap();
+                        prop_assert_eq!(roundtripped, nzb);
+                    }
+                }
+            }
+        }
+
+        /// Verifies that `Nzb::parse` never panics on arbitrary UTF-8 input.
+        #[test]
+        fn test_nzb_parse_never_panics_on_arbitrary_input(input in any::<String>()) {
+            let _ = Nzb::parse(&input);
+        }
     }
 }

@@ -273,6 +273,7 @@ pub(crate) fn parse_document(xml: &str) -> Result<roxmltree::Document<'_>, NzbPa
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use roxmltree::Document;
     use rstest::rstest;
 
@@ -456,5 +457,68 @@ mod tests {
     fn test_parse_document_rejects_form_feed_and_stray_header_tags(#[case] input: &str) {
         let err = parse_document(input).unwrap_err();
         assert!(matches!(err, NzbParseError::InvalidXml(ref msg) if !msg.contains("DTD")));
+    }
+
+    /// Generates arbitrary UTF-8 strings alongside adversarial XML prolog sequences
+    /// combining BOMs, whitespace/control chars, declarations, DOCTYPEs, and comments.
+    fn xml_prolog_strategy() -> impl Strategy<Value = String> {
+        const TOKENS: &[&str] = &[
+            "\u{feff}",
+            " ",
+            "\t",
+            "\n",
+            "\r",
+            "\x0c",
+            "\x00",
+            "<?xml",
+            "<?XML",
+            "<?foo",
+            "?>",
+            "version=",
+            "encoding=",
+            "standalone=",
+            "\"1.0\"",
+            "'1.1'",
+            "\"UTF-8\"",
+            "\"yes\"",
+            "<!DOCTYPE",
+            "<!doctype",
+            "nzb",
+            "PUBLIC",
+            "SYSTEM",
+            "[",
+            "]",
+            ">",
+            "<!--",
+            "-->",
+            "--",
+            "<nzb></nzb>",
+            "\"",
+            "'",
+            "é",
+            "🦀",
+        ];
+
+        prop_oneof![
+            any::<String>(),
+            prop::collection::vec(prop::sample::select(TOKENS), 0..=14).prop_map(|parts| parts.concat()),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+        /// Verifies that prolog stripping and XML parsing never panic and that
+        /// `strip_headers` never leaves a leading `<?` or `<!DOCTYPE` on `Ok`.
+        #[test]
+        fn test_strip_headers_and_parse_document_never_panic(input in xml_prolog_strategy()) {
+            if let Ok(rest) = strip_headers(&input) {
+                prop_assert!(rest.len() <= input.len());
+                prop_assert!(!rest.starts_with("<?"));
+                prop_assert!(!starts_with_ignore_ascii_case(rest, "<!DOCTYPE"));
+            }
+
+            let _ = parse_document(&input);
+        }
     }
 }

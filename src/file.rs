@@ -450,6 +450,7 @@ impl File {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
     use rstest::rstest;
 
     use super::*;
@@ -760,5 +761,123 @@ mod tests {
     )]
     fn test_file_serde_rejects_invalid(#[case] json: &str) {
         assert!(serde_json::from_str::<File>(json).is_err());
+    }
+
+    /// Generates a mix of arbitrary UTF-8 strings and token-assembled paths/subjects
+    /// exercising separators, dot segments, disc/archive names, brackets, and UTF-8.
+    fn subject_strategy() -> impl Strategy<Value = String> {
+        const TOKENS: &[&str] = &[
+            "/",
+            "\\",
+            ".",
+            "..",
+            "BDMV",
+            "STREAM",
+            "00000.m2ts",
+            "movie.part01.rar",
+            "a.par2",
+            "[04/25]",
+            "\"",
+            "é",
+            "🦀",
+            " ",
+            " - ",
+            "yEnc",
+        ];
+
+        prop_oneof![
+            any::<String>(),
+            prop::collection::vec(prop::sample::select(TOKENS), 0..=16).prop_map(|parts| parts.concat()),
+        ]
+    }
+
+    /// Generates valid `File` instances with varied posters, timestamps, subjects,
+    /// groups, and segments for checking `Ord` and `Eq` laws.
+    fn arbitrary_file() -> impl Strategy<Value = File> {
+        const POSTERS: &[&str] = &["alice", "bob", "poster@example", ""];
+        const SUBJECTS: &[&str] = &[
+            r#"[1/10] - "movie.mkv" yEnc (1/1) 100"#,
+            r#"[2/10] - "movie.mkv" yEnc (1/1) 100"#,
+            r#"[10/10] - "movie.mkv" yEnc (1/1) 100"#,
+            r#"[2/10] - "other.rar" yEnc (1/1) 100"#,
+            r#"(1/5) - "archive.par2" yEnc (1/1) 100"#,
+            r#""readme.nfo" yEnc (1/1) 100"#,
+            "no extractable filename",
+        ];
+        const GROUPS: &[&str] = &["alt.binaries.a", "alt.binaries.b", " alt.binaries.a ", "alt.binaries.c"];
+
+        (
+            prop::sample::select(POSTERS),
+            0u64..=Timestamp::MAX.as_secs(),
+            prop::sample::select(SUBJECTS),
+            prop::collection::vec(prop::sample::select(GROUPS), 1..=3),
+            prop::collection::vec((1u32..=20, 0u32..=10_000), 1..=4),
+        )
+            .prop_map(|(poster, secs, subject, groups, segs)| {
+                let segments = segs
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (num, size))| Segment::new(num, size, format!("id{num}-{i}@example")).unwrap());
+                File::new(poster, Timestamp::from_secs(secs).unwrap(), subject, groups, segments).unwrap()
+            })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+        /// Verifies that `File::path` and `FilePath` accessors never panic and
+        /// maintain consistent name, stem, extension, parent, and type flags.
+        #[test]
+        fn test_file_path_invariants(subject in subject_strategy()) {
+            let file = File::new("poster", TIMESTAMP, subject, ["alt.binaries.test"], segments([1])).unwrap();
+            prop_assert!(!(file.is_par2() && file.is_rar()));
+
+            if let Some(path) = file.path() {
+                prop_assert!(!path.as_str().is_empty());
+                prop_assert!(!path.name().is_empty());
+                prop_assert!(!matches!(path.name(), "." | ".."));
+                prop_assert!(path.as_str().ends_with(path.name()));
+
+                if let Some(ext) = path.extension() {
+                    let stem = path.stem();
+                    let expected_name = format!("{stem}.{ext}");
+                    let dotted_ext = format!(".{ext}");
+                    prop_assert_eq!(expected_name, path.name());
+                    prop_assert!(path.has_extension(ext));
+                    prop_assert!(path.has_extension(dotted_ext));
+                    prop_assert!(file.has_extension(ext));
+                } else {
+                    prop_assert_eq!(path.stem(), path.name());
+                    prop_assert!(!file.is_par2());
+                    prop_assert!(!file.is_rar());
+                }
+
+                if let Some(parent) = path.parent() {
+                    prop_assert!(!parent.is_empty());
+                    prop_assert!(path.as_str().starts_with(parent));
+                }
+            }
+
+            let _ = file.is_obfuscated();
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        /// Verifies reflexivity, `Eq` consistency, antisymmetry, and transitivity
+        /// for `File`'s custom `Ord` implementation.
+        #[test]
+        fn test_file_ord_and_eq_laws(a in arbitrary_file(), b in arbitrary_file(), c in arbitrary_file()) {
+            prop_assert_eq!(a.cmp(&a), Ordering::Equal);
+            prop_assert_eq!(a.cmp(&b) == Ordering::Equal, a == b);
+            prop_assert_eq!(a.cmp(&b), b.cmp(&a).reverse());
+
+            let mut sorted = [a, b, c];
+            sorted.sort();
+            prop_assert!(sorted[0] <= sorted[1]);
+            prop_assert!(sorted[1] <= sorted[2]);
+            prop_assert!(sorted[0] <= sorted[2]);
+        }
     }
 }

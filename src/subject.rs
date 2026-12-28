@@ -1460,4 +1460,62 @@ mod tests {
         tied.sort_by(|a, b| file_number(a).cmp(&file_number(b)).then_with(|| a.cmp(b)));
         assert_eq!(tied, [r#"[2/10] - "a.mkv""#, r#"[2/10] - "b.mkv""#]);
     }
+
+    /// Generates a mix of arbitrary UTF-8 strings and token-assembled Usenet subjects
+    /// containing counters, separators, disc/archive suffixes, quotes, and multi-byte text.
+    fn subject_strategy() -> impl Strategy<Value = String> {
+        const TOKENS: &[&str] = &[
+            "[1/10]", "(2/5)", " - ", "\"", "yEnc", " ", "/", "\\", ".", "..", "part01", "vol01+02", "rar", "par2",
+            "mkv", "m2ts", "VTS_01_1", "00000", "VIDEO_TS", "abc.xyz", "[", "]", "(", ")", "é", "🦀",
+        ];
+
+        prop_oneof![
+            any::<String>(),
+            prop::collection::vec(prop::sample::select(TOKENS), 0..=16).prop_map(|parts| parts.concat()),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+        /// Verifies that subject parsing and obfuscation checks never panic and that
+        /// every returned `PathSpan` upholds its slice, filename, and extension invariants.
+        #[test]
+        fn test_subject_extraction_and_obfuscation_invariants(subject in subject_strategy()) {
+            let _ = file_number(&subject);
+
+            if let Some(span) = file_path_span(&subject) {
+                prop_assert!(span.start < span.end.get());
+                prop_assert!(span.end.get() <= subject.len());
+
+                let path = &subject[span.start..span.end.get()];
+                prop_assert!(span.name < path.len());
+
+                let filename = &path[span.name..];
+                prop_assert!(!filename.is_empty());
+                prop_assert!(!matches!(filename, "." | ".."));
+
+                match span.ext {
+                    Some(ext_off) => {
+                        prop_assert!(ext_off.get() > span.name + 1);
+                        prop_assert_eq!(path.as_bytes()[ext_off.get() - 1], b'.');
+
+                        let stem = &path[span.name..ext_off.get() - 1];
+                        let ext = &path[ext_off.get()..];
+                        prop_assert!(!stem.is_empty());
+                        prop_assert!(!ext.is_empty());
+                        prop_assert!(ext.len() <= 8);
+                        prop_assert!(ext.bytes().all(|b| b.is_ascii_alphanumeric()));
+
+                        let _ = is_obfuscated(stem, Some(ext));
+                        let _ = is_rar_ext(ext);
+                        let _ = is_par2_ext(ext);
+                    }
+                    None => {
+                        let _ = is_obfuscated(filename, None);
+                    }
+                }
+            }
+        }
+    }
 }
