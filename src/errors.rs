@@ -120,7 +120,7 @@ pub enum NzbParseError {
     },
 
     /// Indicates that the NZB document is not valid XML and could not be parsed.
-    XmlSyntax(String),
+    InvalidXml(String),
 
     /// Indicates that the NZB document has an invalid or unsupported XML declaration.
     InvalidXmlDeclaration,
@@ -164,7 +164,7 @@ impl fmt::Display for NzbParseError {
             Self::SizeLimit { limit } => {
                 write!(f, "NZB input exceeds maximum allowed size of {limit} bytes")
             }
-            Self::XmlSyntax(err) => write!(f, "invalid XML syntax: {err}"),
+            Self::InvalidXml(err) => write!(f, "invalid XML: {err}"),
             Self::InvalidXmlDeclaration => f.write_str("invalid or unsupported XML declaration"),
             Self::InvalidDoctype => f.write_str("invalid or unsupported DOCTYPE declaration"),
             Self::InvalidRootElement => f.write_str("XML root element is not 'nzb'"),
@@ -455,7 +455,7 @@ mod tests {
             Box::new(NzbError::MissingFiles),
             Box::new(NzbError::OnlyPar2Files),
             Box::new(NzbParseError::SizeLimit { limit: 10 }),
-            Box::new(NzbParseError::XmlSyntax("unexpected EOF".to_owned())),
+            Box::new(NzbParseError::InvalidXml("unexpected EOF".to_owned())),
             Box::new(NzbParseError::InvalidXmlDeclaration),
             Box::new(NzbParseError::InvalidDoctype),
             Box::new(NzbParseError::InvalidRootElement),

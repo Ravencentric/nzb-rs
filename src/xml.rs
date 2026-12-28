@@ -256,7 +256,7 @@ fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
         return Err(NzbParseError::InvalidXmlDeclaration);
     }
     if s.starts_with("<?") {
-        return Err(NzbParseError::XmlSyntax("unexpected tag before <nzb>".to_string()));
+        return Err(NzbParseError::InvalidXml("unexpected tag before <nzb>".to_string()));
     }
     if starts_with_ignore_ascii_case(s, "<!DOCTYPE") {
         return Err(NzbParseError::InvalidDoctype);
@@ -268,7 +268,7 @@ fn strip_headers(xml: &str) -> Result<&str, NzbParseError> {
 /// Strips unsupported XML headers and parses the document with `roxmltree`.
 pub(crate) fn parse_document(xml: &str) -> Result<roxmltree::Document<'_>, NzbParseError> {
     let stripped = strip_headers(xml)?;
-    roxmltree::Document::parse(stripped).map_err(|err| NzbParseError::XmlSyntax(err.to_string()))
+    roxmltree::Document::parse(stripped).map_err(|err| NzbParseError::InvalidXml(err.to_string()))
 }
 
 #[cfg(test)]
@@ -335,7 +335,7 @@ mod tests {
     })]
     fn test_strip_headers_multibyte_utf8_no_panic(#[case] case: StripCase) {
         assert_eq!(strip_headers(case.input).unwrap(), case.expected);
-        assert!(matches!(parse_document(case.input), Err(NzbParseError::XmlSyntax(_))));
+        assert!(matches!(parse_document(case.input), Err(NzbParseError::InvalidXml(_))));
     }
 
     #[test]
@@ -366,7 +366,7 @@ mod tests {
     #[case::unclosed_utf8("<!-- unclosed 🦀")]
     fn test_strip_headers_leaves_malformed_comments_for_xml_parser(#[case] input: &str) {
         assert_eq!(strip_headers(input).unwrap(), input);
-        assert!(matches!(parse_document(input), Err(NzbParseError::XmlSyntax(_))));
+        assert!(matches!(parse_document(input), Err(NzbParseError::InvalidXml(_))));
     }
 
     #[rstest]
@@ -455,6 +455,6 @@ mod tests {
     #[case::stray_tag_before_doctype(r#"<?foo bar?><!DOCTYPE nzb><nzb></nzb>"#)]
     fn test_parse_document_rejects_form_feed_and_stray_header_tags(#[case] input: &str) {
         let err = parse_document(input).unwrap_err();
-        assert!(matches!(err, NzbParseError::XmlSyntax(ref msg) if !msg.contains("DTD")));
+        assert!(matches!(err, NzbParseError::InvalidXml(ref msg) if !msg.contains("DTD")));
     }
 }
