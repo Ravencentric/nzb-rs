@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/Ravencentric/nzb-rs/compare/v0.6.0...v0.7.0) - 2026-12-30
+
 This release is basically a full rewrite of the public API. Most of it came
 from wanting the library to be harder to misuse (no more half-baked structs
 with empty segments or `.par2`-only NZBs), safer to throw at untrusted input,
@@ -211,4 +213,4 @@ conversions, and `serde` support.
 - **0.1.2** ([diff](https://github.com/Ravencentric/nzb-rs/compare/v0.1.1...v0.1.2)): Added optional `serde` serialization and deserialization support.
 - **0.1.0** ([tag](https://github.com/Ravencentric/nzb-rs/releases/tag/v0.1.0)): Initial release of `nzb-rs`.
 
-[Unreleased]: https://github.com/Ravencentric/nzb-rs/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Ravencentric/nzb-rs/compare/v0.7.0...HEAD
