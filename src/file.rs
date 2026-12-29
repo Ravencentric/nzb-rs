@@ -114,16 +114,6 @@ impl<'a> FilePath<'a> {
     pub fn extension(&self) -> Option<&'a str> {
         self.ext.map(|ext| &self.path[ext.get()..])
     }
-
-    /// Returns [`true`] if the final file name component has the specified extension.
-    ///
-    /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
-    #[inline]
-    #[must_use]
-    pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.extension()
-            .is_some_and(|file_ext| subject::ext_matches(file_ext, ext.as_ref()))
-    }
 }
 
 impl fmt::Debug for FilePath<'_> {
@@ -453,7 +443,9 @@ impl File {
     #[inline]
     #[must_use]
     pub fn has_extension(&self, ext: impl AsRef<str>) -> bool {
-        self.path().is_some_and(|path| path.has_extension(ext))
+        self.path()
+            .and_then(|path| path.extension())
+            .is_some_and(|file_ext| subject::ext_matches(file_ext, ext.as_ref()))
     }
 
     /// Returns [`true`] if the file has a `.par2` extension (case-insensitive).
@@ -711,9 +703,9 @@ mod tests {
         let borrowed: &str = path.into();
         assert_eq!(borrowed, "movie.mkv");
 
-        assert!(path.has_extension("MKV"));
-        assert!(path.has_extension(".mkv"));
-        assert!(!path.has_extension("mp4"));
+        assert!(flat.has_extension("MKV"));
+        assert!(flat.has_extension(".mkv"));
+        assert!(!flat.has_extension("mp4"));
     }
 
     #[test]
