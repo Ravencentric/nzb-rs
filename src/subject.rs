@@ -475,10 +475,9 @@ fn is_par2_vol_suffix(s: &str) -> bool {
         return false;
     }
     let rest = &bytes[3..];
-    let Some(sep) = rest.iter().position(|&b| b == b'+' || b == b'-') else {
+    let Some((left, right)) = rest.split_once(|&b| b == b'+' || b == b'-') else {
         return false;
     };
-    let (left, right) = (&rest[..sep], &rest[sep + 1..]);
     !left.is_empty() && !right.is_empty() && left.iter().all(u8::is_ascii_digit) && right.iter().all(u8::is_ascii_digit)
 }
 
