@@ -1,6 +1,6 @@
 [package]
 name = "nzb-rs"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.101"
 description = "A spec compliant parser for NZB files"
