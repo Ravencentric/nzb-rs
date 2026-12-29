@@ -2,7 +2,7 @@
 name = "nzb-rs"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 description = "A spec compliant parser for NZB files"
 readme = "README.md"
 repository = "https://github.com/Ravencentric/nzb-rs"
