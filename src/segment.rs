@@ -38,6 +38,8 @@ impl<'de> serde::Deserialize<'de> for Segment {
 impl Segment {
     /// Creates a new [`Segment`] instance.
     ///
+    /// Leading and trailing whitespace is trimmed from `message_id`.
+    ///
     /// # Errors
     ///
     /// Returns [`SegmentError::ZeroNumber`] if `number` is `0`, or
@@ -90,6 +92,10 @@ impl Segment {
 
 /// Borrowed view over the missing segment numbers of a [`File`](crate::File),
 /// returned by [`Segments::gaps`].
+///
+/// Formats via [`Display`](fmt::Display) as a comma-separated list of missing
+/// segment numbers and inclusive ranges (for example, `"1-2, 5-6"` or `"3"`,
+/// or an empty string when no segments are missing).
 #[derive(Copy, Clone)]
 pub struct Gaps<'a>(&'a [Segment]);
 

@@ -128,30 +128,30 @@ pub enum NzbParseError {
     /// Indicates that the NZB document has an invalid or unsupported `DOCTYPE` declaration.
     InvalidDoctype,
 
-    /// Indicates that the XML root element is not `'nzb'`.
+    /// Indicates that the XML root element is not `<nzb>`.
     InvalidRootElement,
 
-    /// Indicates an invalid or missing required attribute in a `'file'` element.
+    /// Indicates an invalid or missing required attribute in a `<file>` element.
     InvalidFileAttribute {
         /// The attribute that was invalid or missing.
         kind: FileAttributeKind,
-        /// Zero-based index of the `'file'` element in the document.
+        /// Zero-based index of the `<file>` element in the document.
         index: usize,
     },
 
-    /// Indicates an invalid or missing `'groups'` element within a `'file'` element.
+    /// Indicates an invalid or missing `<groups>` element within a `<file>` element.
     MissingGroups {
-        /// Zero-based index of the `'file'` element in the document.
+        /// Zero-based index of the `<file>` element in the document.
         index: usize,
     },
 
-    /// Indicates an invalid or missing `'segments'` element within a `'file'` element.
+    /// Indicates an invalid or missing `<segments>` element within a `<file>` element.
     MissingSegments {
-        /// Zero-based index of the `'file'` element in the document.
+        /// Zero-based index of the `<file>` element in the document.
         index: usize,
     },
 
-    /// Indicates that the NZB document contains no `'file'` elements.
+    /// Indicates that the NZB document contains no `<file>` elements.
     MissingFiles,
 
     /// Indicates that the NZB document contains only `.par2` files.
@@ -204,10 +204,10 @@ pub enum NzbFromBytesError {
     /// Indicates that the input bytes are not valid UTF-8.
     Utf8(Utf8Error),
 
-    /// Indicates that Gzip decompression of the input failed.
+    /// Indicates that gzip decompression of the input failed.
     Gzip(io::Error),
 
-    /// Indicates that the input is Gzip-compressed, but the `gzip` feature is disabled.
+    /// Indicates that the input is gzip-compressed, but the `gzip` feature is disabled.
     GzipUnsupported,
 
     /// Indicates that the NZB input (or its gzip-decompressed contents) exceeded the maximum allowed size.
@@ -281,15 +281,15 @@ pub enum NzbFromFileError {
         source: Utf8Error,
     },
 
-    /// Indicates that Gzip decompression of the file failed.
+    /// Indicates that gzip decompression of the file failed.
     Gzip {
         /// The path to the file.
         path: PathBuf,
-        /// The underlying I/O error reported during Gzip decompression.
+        /// The underlying I/O error reported during gzip decompression.
         source: io::Error,
     },
 
-    /// Indicates that the file is Gzip-compressed, but the `gzip` feature is disabled.
+    /// Indicates that the file is gzip-compressed, but the `gzip` feature is disabled.
     GzipUnsupported {
         /// The path to the file.
         path: PathBuf,

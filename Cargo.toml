@@ -21,6 +21,7 @@ exclude = [
 
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["gzip"]
@@ -43,6 +44,7 @@ serde_json = "1.0.149"
 # applies to test targets too and causes errors in test files.
 elided_lifetimes_in_paths = "warn"
 missing_debug_implementations = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
 unreachable_pub = "warn"
 unsafe_code = "forbid"
 

@@ -104,6 +104,11 @@ impl<'a> FilePath<'a> {
     }
 
     /// Extension of the final file name component (without the leading dot), if any.
+    ///
+    /// This attempts to filter out common false positives found in P2P and obfuscated
+    /// file or folder names (where dots are often used without indicating an actual
+    /// extension), but at the end of the day it's based on heuristics and will get it
+    /// wrong sometimes.
     #[inline]
     #[must_use]
     pub fn extension(&self) -> Option<&'a str> {
@@ -227,6 +232,32 @@ impl PartialEq<FilePath<'_>> for String {
 }
 
 /// Represents a single file, consisting of segments that make up a file.
+///
+/// # Ord
+///
+/// `File` implements the [`Ord`] trait, and it does so by trying
+/// the leading file number (e.g. `[1/10]`) first, with numbered files before
+/// unnumbered ones, and only falling back to lexicographically
+/// sorting by `subject`, then `posted_at`, then the next field (you get the idea)
+/// to break ties.
+///
+/// This gives you really nice natural sorting for a vast majority of NZBs:
+///
+/// ```text
+/// [1/10] - "Big Buck Bunny - S01E01.mkv" yEnc (1/50)
+/// [2/10] - "Big Buck Bunny - S01E02.mkv" yEnc (1/50)
+/// [10/10] - "Big Buck Bunny - S01E10.mkv" yEnc (1/50)
+/// "Big Buck Bunny.nfo" yEnc (1/1)
+/// ```
+///
+/// In contrast, naive lexicographic sorting would give you:
+///
+/// ```text
+/// "Big Buck Bunny.nfo" yEnc (1/1)
+/// [1/10] - "Big Buck Bunny - S01E01.mkv" yEnc (1/50)
+/// [10/10] - "Big Buck Bunny - S01E10.mkv" yEnc (1/50)
+/// [2/10] - "Big Buck Bunny - S01E02.mkv" yEnc (1/50)
+/// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct File {
@@ -395,7 +426,7 @@ impl File {
         Segments::new(&self.segments)
     }
 
-    /// Size of the file calculated from the sum of segment sizes.
+    /// Size of the file in bytes, calculated from the sum of segment sizes.
     #[inline]
     #[must_use]
     pub fn size(&self) -> u64 {
@@ -416,7 +447,7 @@ impl File {
         })
     }
 
-    /// Returns [`true`] if the file has the specified extension, [`false`] otherwise.
+    /// Returns [`true`] if the file has the specified extension.
     ///
     /// Compares case-insensitively after trimming whitespace and stripping a single leading dot.
     #[inline]
@@ -425,21 +456,28 @@ impl File {
         self.path().is_some_and(|path| path.has_extension(ext))
     }
 
-    /// Returns [`true`] if the file is a `.par2` file, [`false`] otherwise.
+    /// Returns [`true`] if the file has a `.par2` extension (case-insensitive).
     #[inline]
     #[must_use]
     pub fn is_par2(&self) -> bool {
         self.cache.is_par2
     }
 
-    /// Returns [`true`] if the file is a `.rar` file, [`false`] otherwise.
+    /// Returns [`true`] if the file is a RAR archive or split volume.
+    ///
+    /// Matches `.rar` as well as legacy numbered volume extensions `.r00`..`.r99`
+    /// through `.v00`..`.v99` (case-insensitive).
     #[inline]
     #[must_use]
     pub fn is_rar(&self) -> bool {
         self.cache.is_rar
     }
 
-    /// Returns [`true`] if the file is obfuscated, [`false`] otherwise.
+    /// Returns [`true`] if the file name appears to be obfuscated.
+    ///
+    /// If [`path()`](Self::path) is [`None`], then this will always be [`true`].
+    /// After all, if we couldn't even extract the path, then it's certainly obfuscated.
+    /// Otherwise, this will use a heuristic adapted from SABnzbd to make a good guess.
     #[inline]
     #[must_use]
     pub fn is_obfuscated(&self) -> bool {

@@ -73,6 +73,12 @@ impl FromStr for Timestamp {
 impl TryFrom<Timestamp> for SystemTime {
     type Error = TimestampError;
 
+    /// Converts a [`Timestamp`] to a [`SystemTime`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TimestampError::OutOfRange`] if the platform's [`SystemTime`]
+    /// cannot represent this timestamp.
     #[inline]
     fn try_from(ts: Timestamp) -> Result<Self, Self::Error> {
         SystemTime::UNIX_EPOCH
