@@ -9,6 +9,15 @@ repository = "https://github.com/Ravencentric/nzb-rs"
 license = "MPL-2.0"
 keywords = ["nzb", "parser", "usenet"]
 categories = ["parser-implementations", "parsing"]
+exclude = [
+    ".cargo/",
+    ".github/",
+    ".gitattributes",
+    ".gitignore",
+    "clippy.toml",
+    "rust-toolchain.toml",
+    "rustfmt.toml",
+]
 
 [package.metadata.docs.rs]
 all-features = true
