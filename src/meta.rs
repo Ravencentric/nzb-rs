@@ -35,9 +35,14 @@ impl MetaType {
 
 /// Represents optional creator-definable metadata in an NZB.
 ///
-/// Whitespace-only values and keys are ignored when building or deserializing.
-/// Standard metadata keys (`title`, `category`, `password`, `tag`) belong on their
-/// dedicated fields and are ignored if passed through [`MetaBuilder::extra`] or [`MetaBuilder::extras`].
+/// Whitespace-only values and keys are ignored when parsing, building, or
+/// deserializing. Standard metadata keys (`title`, `category`, `password`,
+/// `tag`) belong on their dedicated fields and are ignored if passed through
+/// [`MetaBuilder::extra`] or [`MetaBuilder::extras`]. Extra keys are trimmed
+/// and stored lowercased.
+///
+/// When parsed from XML, if multiple `title` or `category` entries appear in
+/// `<head>`, the first non-blank value wins.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Meta {
@@ -161,8 +166,9 @@ impl MetaBuilder {
 
     /// Adds an extra metadata entry for `key`.
     ///
-    /// Whitespace-only keys/values and standard metadata keys (`title`, `category`,
-    /// `password`, `tag`, case-insensitive) are ignored.
+    /// Keys are trimmed and stored lowercased. Whitespace-only keys/values and
+    /// standard metadata keys (`title`, `category`, `password`, `tag`,
+    /// case-insensitive) are ignored.
     #[must_use]
     pub fn extra(mut self, key: impl AsRef<str>, value: impl Into<String>) -> Self {
         let key = key.as_ref().trim();
@@ -181,8 +187,9 @@ impl MetaBuilder {
 
     /// Appends multiple extra metadata `(key, value)` entries.
     ///
-    /// Whitespace-only keys/values and standard metadata keys (`title`, `category`,
-    /// `password`, `tag`, case-insensitive) are ignored.
+    /// Keys are trimmed and stored lowercased. Whitespace-only keys/values and
+    /// standard metadata keys (`title`, `category`, `password`, `tag`,
+    /// case-insensitive) are ignored.
     #[must_use]
     pub fn extras(mut self, entries: impl IntoIterator<Item = (impl AsRef<str>, impl Into<String>)>) -> Self {
         for (key, value) in entries {
@@ -328,7 +335,8 @@ impl Meta {
     }
 
     /// Non-standard metadata values associated with `key`, or an empty slice if absent.
-    /// Lookup is case-insensitive.
+    ///
+    /// Lookup trims whitespace and is case-insensitive.
     #[must_use]
     pub fn extra(&self, key: impl AsRef<str>) -> &[String] {
         let key = key.as_ref().trim();
@@ -344,7 +352,8 @@ impl Meta {
         }
     }
 
-    /// Iterator over non-standard `(key, values)` metadata entries associated with the NZB.
+    /// Iterator over non-standard `(key, values)` metadata entries, with lowercased
+    /// keys in sorted order.
     #[inline]
     pub fn extras(&self) -> iter::ExtrasIter<'_> {
         iter::ExtrasIter::new(&self.extras)

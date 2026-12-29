@@ -82,6 +82,9 @@ impl FromStr for Nzb {
 impl Nzb {
     /// Creates a new [`Nzb`] instance.
     ///
+    /// Entries are sorted (see [`File`]) and partitioned with non-`.par2` content
+    /// files first, followed by `.par2` files.
+    ///
     /// # Errors
     ///
     /// Returns [`NzbError::MissingFiles`] if no files are provided, or
@@ -104,6 +107,11 @@ impl Nzb {
     /// Parses a string into an [`Nzb`] instance.
     ///
     /// Input is capped at 512 MiB to guard against excessive memory use.
+    ///
+    /// Individual `<segment>` elements with missing or invalid attributes (`bytes`,
+    /// `number`) or blank message IDs are skipped, while `<file>` elements with
+    /// missing/invalid required attributes or no valid groups or segments fail
+    /// strictly.
     ///
     /// # Errors
     ///
@@ -135,7 +143,6 @@ impl Nzb {
     ///         </nzb>
     ///         "#;
     ///     let nzb = Nzb::parse(xml)?;
-    ///     println!("{:#?}", nzb);
     ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
@@ -196,7 +203,6 @@ impl Nzb {
     ///
     /// fn main() -> Result<(), NzbFromFileError> {
     ///     let nzb = Nzb::from_file("tests/nzbs/big_buck_bunny.nzb")?;
-    ///     println!("{:#?}", nzb);
     ///     assert_eq!(nzb.files().primary().path().map(|p| p.name()), Some("Big Buck Bunny - S01E01.mkv"));
     ///     Ok(())
     /// }
@@ -251,12 +257,12 @@ impl Nzb {
         iter::PathsIter::new(&self.files)
     }
 
-    /// Iterator over unique posters across all entries in the NZB.
+    /// Iterator over unique posters across all entries in the NZB, in sorted order.
     pub fn posters(&self) -> iter::PostersIter<'_> {
         iter::PostersIter::new(&self.files)
     }
 
-    /// Iterator over unique groups across all entries in the NZB.
+    /// Iterator over unique groups across all entries in the NZB, in sorted order.
     pub fn groups(&self) -> iter::GroupsIter<'_> {
         iter::GroupsIter::new(&self.files)
     }
@@ -342,12 +348,12 @@ impl<'a> Files<'a> {
         iter::PathsIter::new(self.0)
     }
 
-    /// Iterator over unique posters across the content files.
+    /// Iterator over unique posters across the content files, in sorted order.
     pub fn posters(&self) -> iter::PostersIter<'a> {
         iter::PostersIter::new(self.0)
     }
 
-    /// Iterator over unique groups across the content files.
+    /// Iterator over unique groups across the content files, in sorted order.
     pub fn groups(&self) -> iter::GroupsIter<'a> {
         iter::GroupsIter::new(self.0)
     }
@@ -564,12 +570,12 @@ impl<'a> Par2<'a> {
         iter::PathsIter::new(self.as_slice())
     }
 
-    /// Iterator over unique posters across the `.par2` files.
+    /// Iterator over unique posters across the `.par2` files, in sorted order.
     pub fn posters(&self) -> iter::PostersIter<'a> {
         iter::PostersIter::new(self.as_slice())
     }
 
-    /// Iterator over unique groups across the `.par2` files.
+    /// Iterator over unique groups across the `.par2` files, in sorted order.
     pub fn groups(&self) -> iter::GroupsIter<'a> {
         iter::GroupsIter::new(self.as_slice())
     }
