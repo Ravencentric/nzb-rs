@@ -8,6 +8,15 @@ use std::slice::{self, SliceIndex};
 use crate::errors::SegmentError;
 use crate::iter;
 
+/// Returns `true` if `s` contains any ASCII/Unicode whitespace or control character.
+pub(crate) fn has_whitespace_or_control(s: &str) -> bool {
+    if s.is_ascii() {
+        !s.bytes().all(|b| b.is_ascii_graphic())
+    } else {
+        s.chars().any(|c| c.is_control() || c.is_whitespace())
+    }
+}
+
 /// Represents a single segment of a file in an NZB.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -43,7 +52,9 @@ impl Segment {
     /// # Errors
     ///
     /// Returns [`SegmentError::ZeroNumber`] if `number` is `0`, or
-    /// [`SegmentError::EmptyMessageId`] if `message_id` is empty or whitespace-only.
+    /// [`SegmentError::InvalidMessageId`] if `message_id` is empty,
+    /// whitespace-only, or contains interior whitespace, control characters,
+    /// or angle brackets (`<`, `>`).
     pub fn new(number: u32, size: u32, message_id: impl Into<String>) -> Result<Self, SegmentError> {
         if number == 0 {
             return Err(SegmentError::ZeroNumber);
@@ -51,8 +62,8 @@ impl Segment {
 
         let message_id = message_id.into();
         let trimmed = message_id.trim();
-        if trimmed.is_empty() {
-            return Err(SegmentError::EmptyMessageId);
+        if trimmed.is_empty() || has_whitespace_or_control(trimmed) || trimmed.contains(['<', '>']) {
+            return Err(SegmentError::InvalidMessageId);
         }
 
         let message_id = if trimmed.len() == message_id.len() {
@@ -352,12 +363,52 @@ mod tests {
     #[case::empty_message_id(InvalidSegmentCase {
         number: 1,
         message_id: "",
-        error: SegmentError::EmptyMessageId,
+        error: SegmentError::InvalidMessageId,
     })]
     #[case::whitespace_message_id(InvalidSegmentCase {
         number: 1,
         message_id: "   \t\n ",
-        error: SegmentError::EmptyMessageId,
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::interior_space(InvalidSegmentCase {
+        number: 1,
+        message_id: "id @example",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::crlf_injection(InvalidSegmentCase {
+        number: 1,
+        message_id: "id@example\r\nQUIT",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::nul_byte(InvalidSegmentCase {
+        number: 1,
+        message_id: "\0id@example",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::del_byte(InvalidSegmentCase {
+        number: 1,
+        message_id: "id@example\x7f",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::unicode_control(InvalidSegmentCase {
+        number: 1,
+        message_id: "id\u{0085}@example",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::unicode_whitespace(InvalidSegmentCase {
+        number: 1,
+        message_id: "id\u{00a0}@example",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::angle_brackets(InvalidSegmentCase {
+        number: 1,
+        message_id: "<id@example>",
+        error: SegmentError::InvalidMessageId,
+    })]
+    #[case::embedded_gt(InvalidSegmentCase {
+        number: 1,
+        message_id: "id@example>QUIT",
+        error: SegmentError::InvalidMessageId,
     })]
     fn test_segment_new_rejects_invalid(#[case] case: InvalidSegmentCase) {
         assert_eq!(Segment::new(case.number, 100, case.message_id), Err(case.error));
@@ -369,6 +420,9 @@ mod tests {
         assert_eq!(zero_size.number(), 1);
         assert_eq!(zero_size.size(), 0);
         assert_eq!(zero_size.message_id(), "id@example");
+
+        let multiline = Segment::new(1, 100, "\n  id@example\r\n").unwrap();
+        assert_eq!(multiline.message_id(), "id@example");
     }
 
     #[test]
@@ -499,6 +553,20 @@ mod tests {
             "size": 100,
             "number": 1,
             "message_id": "   "
+        }"#
+    )]
+    #[case::crlf_message_id(
+        r#"{
+            "size": 100,
+            "number": 1,
+            "message_id": "id@example\r\nQUIT"
+        }"#
+    )]
+    #[case::angle_bracket_message_id(
+        r#"{
+            "size": 100,
+            "number": 1,
+            "message_id": "<id@example>"
         }"#
     )]
     fn test_segment_serde_rejects_invalid(#[case] json: &str) {

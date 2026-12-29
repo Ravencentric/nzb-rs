@@ -32,15 +32,18 @@ pub enum SegmentError {
     /// Indicates that the segment sequence number is zero.
     ZeroNumber,
 
-    /// Indicates that the segment `Message-ID` is empty or whitespace-only.
-    EmptyMessageId,
+    /// Indicates that the segment `Message-ID` is empty or contains whitespace,
+    /// control characters, or angle brackets.
+    InvalidMessageId,
 }
 
 impl fmt::Display for SegmentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ZeroNumber => f.write_str("segment number must be greater than zero"),
-            Self::EmptyMessageId => f.write_str("segment Message-ID cannot be empty or whitespace-only"),
+            Self::InvalidMessageId => f.write_str(
+                "segment Message-ID must be non-empty and cannot contain whitespace, control characters, or angle brackets",
+            ),
         }
     }
 }
@@ -453,7 +456,7 @@ mod tests {
             Box::new(TimestampError::OutOfRange),
             Box::new(TimestampError::InvalidFormat),
             Box::new(SegmentError::ZeroNumber),
-            Box::new(SegmentError::EmptyMessageId),
+            Box::new(SegmentError::InvalidMessageId),
             Box::new(FileError::MissingGroups),
             Box::new(FileError::MissingSegments),
             Box::new(NzbError::MissingFiles),
