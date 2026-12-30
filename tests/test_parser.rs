@@ -183,7 +183,6 @@ fn test_valid_nzb_with_bad_segments(#[case] name: &str) {
     let gaps = segments.gaps();
     assert!(!gaps.is_empty());
     assert_eq!(gaps.total(), 3);
-    assert_eq!(gaps.to_string(), "11-13");
     assert_eq!(
         gaps.iter().collect::<Vec<_>>(),
         [std::range::RangeInclusive::from(11..=13)]

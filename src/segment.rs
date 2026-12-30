@@ -103,10 +103,6 @@ impl Segment {
 
 /// Borrowed view over the missing segment numbers of a [`File`](crate::File),
 /// returned by [`Segments::gaps`].
-///
-/// Formats via [`Display`](fmt::Display) as a comma-separated list of missing
-/// segment numbers and inclusive ranges (for example, `"1-2, 5-6"` or `"3"`,
-/// or an empty string when no segments are missing).
 #[derive(Copy, Clone)]
 pub struct Gaps<'a>(&'a [Segment]);
 
@@ -155,28 +151,6 @@ impl serde::Serialize for Gaps<'_> {
             start: r.start,
             last: r.last,
         }))
-    }
-}
-
-impl fmt::Display for Gaps<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fn write_gap(f: &mut fmt::Formatter<'_>, gap: RangeInclusive<u32>) -> fmt::Result {
-            if gap.start == gap.last {
-                write!(f, "{}", gap.start)
-            } else {
-                write!(f, "{}-{}", gap.start, gap.last)
-            }
-        }
-
-        let mut gaps = self.iter();
-        if let Some(first) = gaps.next() {
-            write_gap(f, first)?;
-            for gap in gaps {
-                f.write_str(", ")?;
-                write_gap(f, gap)?;
-            }
-        }
-        Ok(())
     }
 }
 
@@ -456,7 +430,6 @@ mod tests {
         numbers: &'a [u32],
         ranges: &'a [(u32, u32)],
         total: u32,
-        display: &'a str,
     }
 
     #[rstest]
@@ -464,37 +437,31 @@ mod tests {
         numbers: &[1],
         ranges: &[],
         total: 0,
-        display: "",
     })]
     #[case::single_missing_prefix(GapsCase {
         numbers: &[5],
         ranges: &[(1, 4)],
         total: 4,
-        display: "1-4",
     })]
     #[case::complete_multi(GapsCase {
         numbers: &[1, 2, 3],
         ranges: &[],
         total: 0,
-        display: "",
     })]
     #[case::missing_start_and_middle(GapsCase {
         numbers: &[3, 4, 7],
         ranges: &[(1, 2), (5, 6)],
         total: 4,
-        display: "1-2, 5-6",
     })]
     #[case::single_middle_gap(GapsCase {
         numbers: &[1, 2, 4],
         ranges: &[(3, 3)],
         total: 1,
-        display: "3",
     })]
     #[case::adversarial_u32_max(GapsCase {
         numbers: &[u32::MAX],
         ranges: &[(1, u32::MAX - 1)],
         total: u32::MAX - 1,
-        display: "1-4294967294",
     })]
     fn test_gaps(#[case] case: GapsCase<'_>) {
         let segs = segments(case.numbers.iter().copied());
@@ -502,7 +469,6 @@ mod tests {
 
         assert_eq!(gaps.is_empty(), case.ranges.is_empty());
         assert_eq!(gaps.total(), case.total);
-        assert_eq!(gaps.to_string(), case.display);
 
         let ranges: Vec<RangeInclusive<u32>> = case
             .ranges
