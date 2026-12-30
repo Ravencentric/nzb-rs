@@ -352,4 +352,73 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn test_invalid_nntp_fields_skipped_and_multiline_trimmed() {
+        let files = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test&#13;&#10;QUIT</group>
+                        <group>alt.binaries.with space</group>
+                        <group>
+                            alt.binaries.valid
+                        </group>
+                    </groups>
+                    <segments>
+                        <segment bytes="100" number="1">bad&#13;&#10;QUIT@example</segment>
+                        <segment bytes="100" number="2">bad space@example</segment>
+                        <segment bytes="100" number="3">&lt;bracketed@example&gt;</segment>
+                        <segment bytes="100" number="4">
+                            valid@example
+                        </segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap();
+
+        assert_eq!(files[0].groups(), ["alt.binaries.valid"]);
+        assert_eq!(
+            files[0].segments().as_slice(),
+            [Segment::new(4, 100, "valid@example").unwrap()]
+        );
+
+        let missing_groups = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.test&#13;&#10;QUIT</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="100" number="1">valid@example</segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap_err();
+        assert_eq!(missing_groups, NzbParseError::MissingGroups { index: 0 });
+
+        let missing_segments = parse(
+            r#"
+            <nzb>
+                <file poster="poster" date="1071674882" subject="&quot;movie.mkv&quot;">
+                    <groups>
+                        <group>alt.binaries.valid</group>
+                    </groups>
+                    <segments>
+                        <segment bytes="100" number="1">bad&#13;&#10;QUIT@example</segment>
+                        <segment bytes="100" number="2">&lt;bracketed@example&gt;</segment>
+                    </segments>
+                </file>
+            </nzb>
+            "#,
+        )
+        .unwrap_err();
+        assert_eq!(missing_segments, NzbParseError::MissingSegments { index: 0 });
+    }
 }

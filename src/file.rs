@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
 
 use crate::errors::FileError;
-use crate::segment::{Segment, Segments};
+use crate::segment::{Segment, Segments, has_whitespace_or_control};
 use crate::subject;
 use crate::timestamp::Timestamp;
 
@@ -321,9 +321,10 @@ impl<'de> serde::Deserialize<'de> for File {
 impl File {
     /// Creates a new [`File`] instance.
     ///
-    /// Groups are trimmed, sorted, and deduplicated (whitespace-only entries are
-    /// dropped). Segments are sorted and deduplicated by sequence number, keeping
-    /// the first segment seen for each number.
+    /// Groups are trimmed, sorted, and deduplicated (empty entries and entries
+    /// containing interior whitespace or control characters are dropped).
+    /// Segments are sorted and deduplicated by sequence number, keeping the
+    /// first segment seen for each number.
     ///
     /// # Errors
     ///
@@ -341,7 +342,7 @@ impl File {
             .filter_map(|group| {
                 let group = group.into();
                 let trimmed = group.trim();
-                if trimmed.is_empty() {
+                if trimmed.is_empty() || has_whitespace_or_control(trimmed) {
                     None
                 } else if trimmed.len() == group.len() {
                     Some(group)
@@ -492,6 +493,22 @@ mod tests {
             Err(FileError::MissingGroups)
         );
         assert_eq!(
+            File::new(
+                "poster",
+                TIMESTAMP,
+                "sub",
+                [
+                    "alt.binaries. bad",
+                    "alt.binaries.test\r\nQUIT",
+                    "\0alt.binaries.test",
+                    "alt.binaries.\u{0085}test",
+                    "alt.binaries.\u{00a0}test",
+                ],
+                segments([1]),
+            ),
+            Err(FileError::MissingGroups)
+        );
+        assert_eq!(
             File::new("poster", TIMESTAMP, "sub", ["alt.binaries.test"], []),
             Err(FileError::MissingSegments)
         );
@@ -500,7 +517,15 @@ mod tests {
             "",
             TIMESTAMP,
             "",
-            [" alt.binaries.b ", "alt.binaries.a", "alt.binaries.b", "   "],
+            [
+                "\n alt.binaries.b \r\n",
+                "alt.binaries.a",
+                "alt.binaries.b",
+                "alt.binaries. bad",
+                "alt.binaries.bad\r\nQUIT",
+                "\0alt.binaries.bad",
+                "   ",
+            ],
             [
                 Segment::new(2, 200, "second-first@example").unwrap(),
                 Segment::new(1, 100, "first@example").unwrap(),

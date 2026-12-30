@@ -109,7 +109,7 @@ impl Nzb {
     /// Input is capped at 512 MiB to guard against excessive memory use.
     ///
     /// Individual `<segment>` elements with missing or invalid attributes (`bytes`,
-    /// `number`) or blank message IDs are skipped, while `<file>` elements with
+    /// `number`) or invalid message IDs are skipped, while `<file>` elements with
     /// missing/invalid required attributes or no valid groups or segments fail
     /// strictly.
     ///
