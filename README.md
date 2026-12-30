@@ -57,6 +57,7 @@ fn main() -> Result<(), NzbFromFileError> {
 
 - Forbids `unsafe` code and uses [`roxmltree`](https://crates.io/crates/roxmltree) (also safe Rust) with DTD entity expansion disabled.
 - Caps all inputs (strings, bytes, files, and gzip decompression) at 512 MiB to guard against memory exhaustion and decompression bombs.
+- Rejects whitespace and control characters in segment `Message-ID`s and newsgroup names (plus `<` and `>` in `Message-ID`s).
 - Never panics on malformed input; any panic is a bug and should be reported.
 
 ## Acknowledgements

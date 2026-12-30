@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.8.0](https://github.com/Ravencentric/nzb-rs/compare/v0.7.0...v0.8.0) - 2026-12-30
+
+A small follow-up release that hardens NNTP field validation and cleans up
+`Gaps`.
+
+- **Breaking:** Renamed `SegmentError::EmptyMessageId` to
+  `SegmentError::InvalidMessageId`.
+- **Breaking:** Removed the `Display` implementation from `Gaps` (use `Debug`
+  or iterate over `Gaps` to format missing ranges yourself).
+- `Segment::new` (and `serde` deserialization) now rejects interior whitespace,
+  control characters, and angle brackets (`<`, `>`) in `message_id`, and
+  `File::new` drops newsgroup names containing interior whitespace or control
+  characters. Leading and trailing whitespace is still trimmed so pretty-printed
+  multi-line XML keeps working.
+- During XML parsing, `<segment>` and `<group>` entries that violate those rules
+  are skipped (failing with `NzbParseError::MissingSegments` or
+  `NzbParseError::MissingGroups` if a `<file>` has no valid ones left).
+
 ## [0.7.0](https://github.com/Ravencentric/nzb-rs/compare/v0.6.0...v0.7.0) - 2026-12-30
 
 This release is basically a full rewrite of the public API. Most of it came
@@ -213,4 +231,4 @@ conversions, and `serde` support.
 - **0.1.2** ([diff](https://github.com/Ravencentric/nzb-rs/compare/v0.1.1...v0.1.2)): Added optional `serde` serialization and deserialization support.
 - **0.1.0** ([tag](https://github.com/Ravencentric/nzb-rs/releases/tag/v0.1.0)): Initial release of `nzb-rs`.
 
-[Unreleased]: https://github.com/Ravencentric/nzb-rs/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Ravencentric/nzb-rs/compare/v0.8.0...HEAD
