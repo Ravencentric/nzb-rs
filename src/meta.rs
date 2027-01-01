@@ -278,21 +278,27 @@ impl Meta {
                 continue;
             };
 
-            let Some(text) = meta.text().filter(|t| !t.trim().is_empty()) else {
+            // An XML comment can precede or split the text of a single value.
+            let parts = meta
+                .children()
+                .filter(roxmltree::Node::is_text)
+                .filter_map(|n| n.text());
+            if parts.clone().all(|part| part.trim().is_empty()) {
                 continue;
-            };
+            }
+            let collect_text = || parts.collect::<String>();
 
             match MetaType::parse(key) {
                 Some(MetaType::Title) => {
-                    title.get_or_insert_with(|| text.to_owned());
+                    title.get_or_insert_with(collect_text);
                 }
-                Some(MetaType::Password) => passwords.push(text.to_owned()),
-                Some(MetaType::Tag) => tags.push(text.to_owned()),
+                Some(MetaType::Password) => passwords.push(collect_text()),
+                Some(MetaType::Tag) => tags.push(collect_text()),
                 Some(MetaType::Category) => {
-                    category.get_or_insert_with(|| text.to_owned());
+                    category.get_or_insert_with(collect_text);
                 }
                 None => {
-                    extras.entry(key.to_lowercase()).or_default().push(text.to_owned());
+                    extras.entry(key.to_lowercase()).or_default().push(collect_text());
                 }
             }
         }
@@ -542,6 +548,27 @@ mod tests {
         assert_eq!(meta.title(), None);
         assert_eq!(meta.category(), None);
         assert_eq!(meta.tags(), ["Valid"]);
+    }
+
+    #[test]
+    fn test_meta_text_around_comments() {
+        let meta = parse_metadata_from_xml(
+            r#"
+            <nzb>
+                <head>
+                    <meta type="title"><!-- source -->Field Notes</meta>
+                    <meta type="title">Fallback</meta>
+                    <meta type="tag">Arts <!-- separator -->&amp; Crafts</meta>
+                    <meta type="tag"> <!-- blank --> </meta>
+                    <meta type="x-note"> <!-- source -->padded </meta>
+                </head>
+            </nzb>
+            "#,
+        );
+
+        assert_eq!(meta.title(), Some("Field Notes"));
+        assert_eq!(meta.tags(), ["Arts & Crafts"]);
+        assert_eq!(meta.extra("x-note"), [" padded "]);
     }
 
     #[test]
